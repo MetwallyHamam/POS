@@ -1,0 +1,46 @@
+# BH-DOC-010 — Phased Development Plan and Acceptance Criteria
+
+Version 0.1 | Industry-based roadmap; release numbers provisional. No effort estimate until detailed discovery and team capacity are known.
+
+| Stage | Release | Scope | Exit gate |
+|---|---|---|---|
+| S0 | Foundation | Architecture proof, tenancy, localization, security, audit, jobs, installer/backup/update skeleton | Clean install, frontend and API accessible through IIS, SQL Server read/write and migration smoke tests, scope isolation, Arabic/English, recovery |
+| S1 | V1 Retail | Catalog, units, barcode, pricing, inventory, procurement, POS, payments, cashier, CRM, finance, HR/shifts/fingerprint, tax, messaging, print, reporting, offline | Full retail lifecycle, balanced postings, real device tests, applicable ETA sandbox/compliance validation and pilot sign-off |
+| S2 | V2 Restaurants | Tables, menus, recipes, kitchen, waiter, delivery, QR | Order to payment and ingredient consumption exactly once; table transfers/splits tested |
+| S3 | V3 Cafés/Bakeries | Counter, queue, modifiers, bakery production, kiosk | Pickup flow, production yield and waste reconciliation |
+| S4 | V4 Supermarkets | High-volume POS, scales, weighted barcode, shelf labels, advanced stock | Agreed throughput and concurrency targets, scale and stock validation |
+| S5 | V5 Pharmacies | Medicine attributes, FEFO, batch/expiry, prescription controls, recalls | Expired/quarantined stock blocked, recall traceability and pharmacist/legal review |
+| S6 | V6 Distribution | B2B credit, orders, warehouse fulfillment, route and collections | Partial dispatch, proof of delivery and balance reconciliation |
+| S7 | V7 Services | Appointments, resources, work orders, packages | No double-booking, completion and materials/finance posting |
+| S8 | V8 Commerce | Online/WhatsApp orders, payment links, portal, unified channels | Idempotent external orders, stock reservation, fulfillment and settlement |
+| S9 | V9 Enterprise | Franchise, central control, consolidated finance, advanced HR, licensing | Group scope isolation, consolidation validation, controlled fleet upgrades |
+| S10 | V10 Automation/BI | Rule engine, designers, statistical forecasting, risk alerts, what-if | Dry-run, approval, explainable calculations, no paid AI dependency |
+| S11 | V11 AI | Optional assistant, OCR, voice, recommendations | Disabled by default, scoped data, budget limits, human review and non-AI regression |
+
+## S0 work packages
+WP0.1 approve scope and decisions; WP0.2 compatibility spike (Python/SQL/IIS, Arabic thermal, device SDK); WP0.3 repo/CI, design system/i18n; WP0.4 tenant/identity/permission/config; WP0.5 audit/outbox/jobs; WP0.6 deployment/backup/update/health; WP0.7 security and acceptance tests. Exit requires approved physical data design for S1.
+
+## S1 work packages in dependency order
+WP1.1 product/unit/barcode and imports -> WP1.2 pricing/tax calculation -> WP1.3 stock ledger/costing/procurement -> WP1.4 register/POS/payment and atomic posting -> WP1.5 returns/finance/CRM -> WP1.6 HR/attendance/shifts -> WP1.7 printer/label designer and messaging/ETA adapters -> WP1.8 offline policy and reconciliation -> WP1.9 reports/dashboards -> WP1.10 load/security/localization/UAT/pilot. Design offline identity, accounting and integrations early; do not postpone their architecture until implementation.
+
+## Quality gates for every release
+Approved requirement IDs and workflows; reviewed migration/API/UI contracts; automated unit/integration/end-to-end tests; security/tenant and concurrency tests; Arabic/English and responsive tests; measured performance; backup/restore and upgrade rehearsal; documentation; business UAT; pilot defect triage. No unresolved critical defects or unexplained financial/stock discrepancies. External integrations require actual sandbox and operational approval.
+
+## S1 acceptance scenarios
+| Test | Scenario | Expected |
+|---|---|---|
+| AC-01 | Two tenants request same record ID | Unauthorized scope denied |
+| AC-02 | Purchase 10 cartons of 24 units, sell 2 units | 238 base units remain |
+| AC-03 | Two cashiers compete for final unit | Stock policy enforced atomically |
+| AC-04 | Change price after invoice | Historical values unchanged |
+| AC-05 | Retry checkout same ID | One invoice and one set of postings |
+| AC-06 | Partial return twice | No excess refund/stock increase |
+| AC-07 | Close cash with variance | Authorized approval required |
+| AC-08 | Overnight attendance | Correct shift/business date |
+| AC-09 | ETA timeout and retry | No silent success or duplicate submission |
+| AC-10 | Arabic/English thermal print | Readable and correct totals/layout |
+| AC-11 | Offline reconnect/replay | Deduplication and visible conflict handling |
+| AC-12 | Restore and upgrade | Reconciled data and supported version |
+
+## Governance
+Track stage, feature, requirement, dependency, owner, test, status and approval. Maintain stable branches/releases for existing customers while developing next industry. Changes require impact assessment. Commercial release is a gate, not an automatic result of code completion.

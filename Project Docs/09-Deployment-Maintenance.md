@@ -1,0 +1,48 @@
+# BH-DOC-009 — Deployment and Maintenance Architecture
+
+Version 0.1 | IIS publication for the frontend and backend and Microsoft SQL Server are required. Validate component versions and the proposed topology in S0.
+
+## Topology
+The proposed topology uses IIS over HTTPS to serve the built frontend and reverse-proxy `/api` and supported WebSockets to Python ASGI server (Uvicorn proposed) bound to loopback. SQL Server via supported ODBC; Python service, job worker and update agent run under dedicated Windows identities. Device agent runs on authorized workstation. No public SQL or backend port. DEV/QA/UAT/PILOT/PROD isolated with separate credentials and databases. On-premises-first; centralized branch access via secured connectivity; branch-local topology remains a decision.
+
+## Installation runbook
+1. Verify supported Windows/IIS, reverse proxy modules, TLS, Python, SQL/ODBC, disk and service accounts.
+2. Create application directories, ACLs, database and least-privilege identities; store secrets outside Git.
+3. Deploy signed/versioned backend package and locked dependencies; frontend built in CI, no production Node requirement unless explicitly needed.
+4. Run approved migrations under separate identity; seed roles/translations without default passwords.
+5. Configure IIS routing, headers, TLS, service wrappers and firewall; register worker and scheduler.
+6. Verify that the frontend loads and the backend API responds through IIS, and that the backend can write and read data in SQL Server. Run readiness checks, tenant isolation smoke test, bilingual login, test print and backup; record version and configuration.
+
+## Backup and recovery (proposed defaults)
+| Job | Frequency |
+|---|---|
+| Full SQL backup | Daily |
+| Differential | Every 6 hours |
+| Log backup | Every 15 minutes if FULL recovery and log chain established |
+| Files/config/template storage | Daily and pre-update |
+| Encrypted offsite copy | Daily |
+| Verify backup metadata/checksum | Daily |
+| Isolated test restore | Monthly and before major release |
+
+Target RPO 15 min/RTO 4 h subject to topology and testing. Retention proposed 30 daily copies plus agreed monthly retention; legal/business approval needed. Backup secrets/keys securely and separately. Monitor disk capacity. Restore full + differential + logs as needed into isolated environment, verify consistency, reconcile invoices/stock/ledger/outbox and approve cutover. Verification alone is not restore testing.
+
+## Update manager
+Discover approved signed release -> verify signature/hash -> check version, disk and compatibility -> preflight and backup -> drain transactions/queues and maintenance mode -> deploy versioned app -> run migrations -> smoke tests -> activate -> record result. Use expand/contract migrations and rollback-compatible releases where possible. Roll back application only if schema compatible; database restore requires explicit approval because it can lose post-backup transactions. Pilot ring before production; no unsigned auto-execution.
+
+## Monitoring and routine maintenance
+Track IIS/API availability, SQL blocking/latency/connections/disk, CPU/memory, job lag, tax/payment failures, offline sync, printers, certificate expiry, backup age and integrity. Structured logs with correlation, rotation, redaction and alerts. Scheduled statistics/index maintenance based on measurements, not blind rebuilding. Use controlled watchdog restart with backoff and escalation. Provide sanitized diagnostic export and documented incident runbooks.
+
+## Operational acceptance
+Clean install, upgrade from previous version, failed-update scenario, isolated restore, provider outage, duplicate replay, service restart, disk alert and rollback rehearsal. Document exact commands after technology proof of concept; no installer or production scripts are included in this design draft.
+
+## Local Stage 0 compatibility check
+
+Verified on the development PC on 2026-12-11.
+
+| Check | Result |
+|---|---|
+| IIS frontend | IIS 10 returned HTTP 200 at `http://127.0.0.1:8182/`. |
+| IIS backend | IIS HTTP Platform Handler started Python 3.11 and served `/api/health` successfully. Direct access to the Python source returned HTTP 404. |
+| SQL Server | Python 3.11 with pyodbc 5.1 and ODBC Driver 18 created a temporary table, inserted a row and read it back on the local SQL Server Standard instance (15.0.2220.5). The test used an encrypted connection with local certificate trust bypass. |
+
+The dedicated `AEye-Stage0` IIS site and app pool use a loopback-only binding. IIS serves the frontend from `AEye/Release/FrontEnd` and maps the `/api` application to `AEye/Release/BackEnd`. Both routes were verified after publication. The `AEye` SQL Server database was created after space became available on D:. SQL Server reports `AEye/DB/AEye.mdf` and `AEye/DB/AEye_log.ldf` as its physical files. A session-local temporary table write and read succeeded while connected to `AEye`. The backend uses Windows integrated authentication as `IIS APPPOOL\AEye-Stage0`, with database connection access and no application table grants. `/api/health` checks the Python process. `/api/ready` runs a query against `AEye` and returns HTTP 503 if SQL Server is unavailable. The frontend displays the readiness result. The local probe trusts the SQL Server certificate without validation. Application schema migrations and production HTTPS are still pending.

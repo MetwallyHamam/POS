@@ -1,0 +1,4 @@
+# Live SQL Server data and transaction logs
+/AEye/DB/*.mdf
+/AEye/DB/*.ndf
+/AEye/DB/*.ldf

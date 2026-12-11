@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>AEye system | Stage 0</title>
+<h1>AEye system</h1>
+<p>Stage 0 IIS compatibility check</p>
+<p id="status" role="status">Checking application readiness…</p>
+<script>
+  const status = document.getElementById('status');
+  fetch('/api/ready')
+    .then(response => {
+      if (!response.ok) throw new Error('Readiness request failed');
+      return response.json();
+    })
+    .then(result => { status.textContent = result.status === 'ready' ? 'Backend and database ready' : 'Application unavailable'; })
+    .catch(() => { status.textContent = 'Application unavailable'; });
+</script>
+</html>
