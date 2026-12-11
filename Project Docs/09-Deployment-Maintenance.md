@@ -74,3 +74,9 @@ Migration 007 adds the organization workspace. Signed-in users can open an assig
 Run `pwsh -File .\AEye\DB\Backup-AEye.ps1` under an authorized database backup identity. The script creates a new copy-only checksum backup in `AEye/DB/Backups` and verifies it. Use a deployment `-SqlCredential` if Windows authentication is unavailable. The SQL Server service requires write access to this folder. Backup files are excluded from Git.
 
 The development PC successfully restored a rehearsal backup to an isolated database and ran `DBCC CHECKDB`. A separate empty SQL Server database passed all seven migrations and a full replay. Both scratch databases were removed after testing. The migration runner accepts `-InstallProbeDatabase` for an explicitly named disposable database matching `AEye_InstallProbe_<10 lowercase hex characters>`.
+
+### Local IIS installation rehearsal
+
+Run `pwsh -File .\AEye\Install-LocalIis.ps1 -SiteName AEye-Local -Port 8183` in an elevated PowerShell session. The installer creates a loopback site and a dedicated application pool. It maps the existing `Release/FrontEnd` directory to the site root and `Release/BackEnd` to `/api`. Verify the Python executable and script path in the backend web.config when moving the release to another machine. Provision the pool's Windows login and database user, then add that user to `AEyeWebRuntime`.
+
+The rehearsal used a fresh IIS site, application pool and SQL identity on this PC. The frontend loaded, the backend reached SQL Server, and requests for Python source returned HTTP 404. The rehearsal resources were removed and the original Stage 0 site still passes readiness.

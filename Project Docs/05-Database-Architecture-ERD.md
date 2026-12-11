@@ -79,3 +79,44 @@ Atomic sale/return/ledger/outbox posting; lock stock keys in deterministic order
 
 ## Open design decisions
 Shared catalog rules, tenant access enforcement beyond relational constraints, exact document numbering and tax identity rules; FIFO versus weighted average scope; price/tax rounding; accounting chart and periods; stock reservation/negative policy; retention; expected load. Produce physical ERD, migration scripts and data dictionary after approval. Later schemas extend shared items/orders/ledger without duplicating them.
+
+## General Retail physical schema proposal
+
+Status: catalog migration applied. Posting tables remain proposed. The existing `core`, `sec`, `audit`, `integ` and `ops` migrations establish the foundation. Migration 008 implements the catalog tables below. The stock and sales posting layers will enforce the approved base-unit lock once those tables exist.
+
+### Catalog, units and barcodes (WP1.1)
+
+| SQL Server table | Key columns and constraints |
+|---|---|
+| `catalog.Unit` | `UnitID BIGINT IDENTITY` primary key, `PublicID UNIQUEIDENTIFIER`, `OrganizationID BIGINT` FK to `core.Organization`, `Code NVARCHAR(32)`, Arabic/English display names and `IsActive BIT`. Unique `(OrganizationID, UnitID)` for composite references and unique `(OrganizationID, Code)` for the unit code. |
+| `catalog.Item` | `ItemID BIGINT IDENTITY` primary key, `PublicID UNIQUEIDENTIFIER`, `OrganizationID BIGINT`, `BaseUnitID BIGINT`, `SKU NVARCHAR(64)`, `NameAR NVARCHAR(200)`, `NameEN NVARCHAR(200)`, tracking mode, `IsActive BIT` and `RowVersion ROWVERSION`. Unique `(OrganizationID, ItemID)` and `(OrganizationID, SKU)`. Composite FK `(OrganizationID, BaseUnitID)` to `catalog.Unit`. Require at least one display name. |
+| `catalog.ItemUnit` | `ItemUnitID BIGINT IDENTITY` primary key, `OrganizationID`, `ItemID`, `UnitID`, `FactorToBase DECIMAL(19,6)`, sell/purchase flags and active status. Scope-aware FKs to item and unit. Unique `(OrganizationID, ItemID, UnitID)` and `(OrganizationID, ItemUnitID)`. Check positive factor. Write the item and its base mapping atomically. Require factor 1 for the base mapping in the same write service, and lock the item when editing its unit set. The proposed policy locks the base unit after the first stock or sales posting. |
+| `catalog.Barcode` | `BarcodeID BIGINT IDENTITY` primary key, `OrganizationID`, `ItemUnitID`, `BarcodeValue VARCHAR(64)`, `IsActive BIT`. Composite FK to `catalog.ItemUnit`. A filtered unique index on `(OrganizationID, BarcodeValue) WHERE IsActive = 1` gives one active resolution per organization. Store codes as strings to preserve leading zeroes. Validate supported formats at ingestion. |
+
+Use one organization-owned catalog shared by its branches as the initial assumption. Branches can differ in inventory and eligible pricing. The proposed SKU and unit code comparison is case-insensitive using a declared SQL collation. Barcode lookup uses an ordinal comparison to preserve the scanner output. Normalize surrounding whitespace at entry and use the same normalization for lookup and import. Item codes remain reserved after deactivation. Barcode reassignment requires an audited operation. Public item and unit identifiers have unique constraints. Batch tracking is represented in the catalog, with batch records introduced alongside inventory.
+
+For import, parse and validate the source before publishing changes. Match by organization and SKU, check referenced units and duplicate barcodes, and report row and field errors. Use an authorized scoped write transaction and include an audit correlation ID. Snapshot the unit conversion and relevant item labels into posted documents. Retain those snapshots if the catalog changes.
+
+### Posting tables and indexes (WP1.2–WP1.5)
+
+| Area | Proposed physical shape and access path |
+|---|---|
+| Pricing | `pricing.PriceList` stores organization, optional branch, priority, currency and publication version. `pricing.PriceLine` stores the item unit, quantity tier, effective interval and amount. Index eligible lookup by organization, item unit and start time. Publish in a transaction that locks the affected price-list scope while validating overlapping rules. Persist the chosen price, discount and tax components on the posted line. |
+| Inventory | `inv.StockLocation` references the existing warehouse through `(OrganizationID, BranchID, WarehouseID)`. `inv.Batch` references item through organization and carries lot and expiry. `inv.StockMovement` is append-only and uses a unique source-event line key. Use explicit tracked and untracked keys for `inv.StockBalance`, using separate filtered unique indexes if batch is nullable. The balance key contains organization, location, item and the batch when tracked. Index dated movement lookups by organization and location. |
+| Procurement | `procure.PurchaseOrder` and `procure.PurchaseOrderLine` hold ordered quantities and supplier scope. `procure.GoodsReceipt` and lines reference their source PO and line where applicable. Receiving locks the affected order lines, checks remaining quantity, writes receipt, stock and accounting entries, and records the event in one transaction. Index open PO lines by organization and purchase order. |
+| Cashier and sales | `sales.Register` is branch-scoped. `sales.RegisterSession` has a filtered unique index for one active session per register. `sales.Invoice` and `sales.InvoiceLine` store business date, tenant and branch scope, register session, totals and immutable posted line snapshots. Index organization and branch sales by business date. Use a separate request idempotency key and scoped document number. |
+| Payments | `pay.Payment` stores method, amount, currency, status and provider reference. `pay.PaymentAllocation` links tenant-scoped payments to invoices. Uniqueness covers the scoped request key and the provider reference when present. Preserve Unknown status until the payment provider confirms the result. |
+| Returns | `sales.ReturnDocument` and `sales.ReturnLine` link to the original invoice and line within the organization. Lock original lines in key order, validate remaining refundable quantity and value, then write the return, stock disposition and refund or reconciliation event in one transaction. Index return lines by original invoice line. |
+| Finance | `fin.JournalEntry` and `fin.JournalLine` store source, posting rule version, period, accounts and amounts. Record a unique source event to prevent duplicate financial posting. Validate debit/credit equality before commit. Resolve account mapping, costing and rounding policy before finalizing these migrations. |
+
+All tenant-owned relationships include `OrganizationID`; branch-owned relationships include `BranchID` where the reference must stay in one branch. Authorize tenant and branch scope from the authenticated session before accessing business records. Use `DECIMAL(19,6)` quantities and the provisional `DECIMAL(19,4)` money type. Generate posted timestamps from the local SQL Server clock with `SYSDATETIMEOFFSET()`; store business date separately. Use committed reads for checkout, stock, payments, prices, authorization and migrations.
+
+### Migration and acceptance sequence
+
+1. **Catalog** — create unit, item, item unit and barcode tables and authorized access. Test Arabic/English names, leading-zero barcodes, duplicate resolution within one organization, reuse of codes across two organizations, and rejection of cross-organization unit references.
+2. **Pricing** — implement price publication and resolution after precedence and rounding policies are settled. Test deterministic resolution and historical price preservation (AC-04).
+3. **Inventory and receiving** — create ledger and balance together. Test each unit conversion, 240 received and 2 sold leaves 238 (AC-02), concurrent final-unit sales (AC-03), receiving replay and balance/ledger reconciliation.
+4. **Register, sales and payments** — add request idempotency and durable payment reconciliation. Inject a failure between invoice and outbox writes and verify full rollback. Repeat the same request and verify one invoice, one posting and one event (AC-05).
+5. **Returns and accounting** — verify concurrent partial returns cannot exceed the original quantity or value (AC-06) and journals balance without modifying posted sales.
+
+Catalog ownership and SKU and barcode uniqueness are implemented in migration 008. The approved base-unit lock will be enforced when stock or sales posting is introduced. Pricing precedence, costing, negative inventory, document numbering, rounding, tax and provider rules are required before their dependent migrations.
