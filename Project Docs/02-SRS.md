@@ -53,7 +53,7 @@ Each requirement is mandatory in its assigned stage unless marked proposed. All 
 | NFR-REC-001 | Proposed RPO 15 minutes and RTO 4 hours where infrastructure permits; demonstrate recovery |
 | NFR-UX-001 | Keyboard checkout, responsive 360px+ layouts, accessible focus and contrast, Arabic/English visual tests |
 | NFR-MNT-001 | Versioned migrations, health endpoints, structured logs, repeatable install/update/restore |
-| NFR-DATA-001 | Decimal money/quantity, UTC timestamps plus local business date, Unicode, explicit retention policies |
+| NFR-DATA-001 | Decimal money/quantity, offset-bearing server-local timestamps plus a separate business date, Unicode, explicit retention policies |
 
 ## Failure behavior
 Validation errors identify fields; insufficient access denies by default; conflicts return explicit status; external timeouts become pending/unknown, not success. Never hold a database transaction while waiting on a provider. Failed printing does not reverse a committed sale. Offline transactions are not shown as centrally posted until acknowledged.

@@ -3,7 +3,7 @@
 Version 0.1 | Proposed internal contracts; external vendor contracts must be verified separately.
 
 ## API conventions
-HTTPS JSON REST `/api/v1`; OpenAPI generated and versioned. Organization/branch scope validated from authenticated assignment, never trusted from request alone. UUID correlation and idempotency keys for writes; cursor pagination; explicit decimal strings for money/quantity; ISO UTC timestamps. Errors use `{code,message_key,field_errors,correlation_id}`. 400 validation, 401 authentication, 403 scope, 404 inaccessible/not found, 409 conflict, 429 rate limit, 503 temporary failure. Use optimistic concurrency for edits. WebSocket notifications are hints; authoritative state fetched via API.
+HTTPS JSON REST `/api/v1`; OpenAPI generated and versioned. Organization/branch scope validated from authenticated assignment, never trusted from request alone. UUID correlation and idempotency keys for writes; cursor pagination; explicit decimal strings for money/quantity; ISO 8601 server-local timestamps with an explicit offset. Errors use `{code,message_key,field_errors,correlation_id}`. 400 validation, 401 authentication, 403 scope, 404 inaccessible/not found, 409 conflict, 429 rate limit, 503 temporary failure. Use optimistic concurrency for edits. WebSocket notifications are hints; authoritative state fetched via API.
 
 | Method / path | Purpose | Permission |
 |---|---|---|

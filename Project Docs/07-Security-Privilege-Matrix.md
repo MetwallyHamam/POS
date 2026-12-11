@@ -35,7 +35,7 @@ A = allowed within assigned scope; R = read only; P = approval authority subject
 TLS, secure cookies/session or short-lived tokens, CSRF for cookie-auth writes, rate limits, password hashing with supported framework, MFA for privileged users, account lockout safeguards, secrets in protected store, least-privilege SQL and Windows service accounts. Validate file uploads, signed webhooks and agent enrollment; restrict local agent origins and commands. No card PAN/CVV storage. Restrict biometric collection to attendance events. Mask personal data in exports/logs and define retention with legal review.
 
 ## Audit specification
-Append actor, role/scope, action, target, UTC, terminal, correlation, result, reason and redacted changes. Audit role grants, price changes, returns, discounts, stock corrections, cash variance, attendance corrections, tax retries, backup/restore and updates. Protect audit write/read identities; monitor tampering. Do not log credentials or raw payment secrets.
+Append actor, role/scope, action, target, server-local datetime with offset, terminal, correlation, result, reason and redacted changes. Audit role grants, price changes, returns, discounts, stock corrections, cash variance, attendance corrections, tax retries, backup/restore and updates. Protect audit write/read identities; monitor tampering. Do not log credentials or raw payment secrets.
 
 ## Verification
 Cross-tenant ID guessing, scope switching, denied API mutations, field leakage, export permissions, disabled modules, concurrent approvals, self-approval, session revocation, device credential rotation and log redaction. Threat model and privacy review required before pilot. Exact retention and approval limits are unapproved configuration decisions.

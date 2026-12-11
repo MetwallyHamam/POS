@@ -44,3 +44,15 @@ Approved requirement IDs and workflows; reviewed migration/API/UI contracts; aut
 
 ## Governance
 Track stage, feature, requirement, dependency, owner, test, status and approval. Maintain stable branches/releases for existing customers while developing next industry. Changes require impact assessment. Commercial release is a gate, not an automatic result of code completion.
+
+## Stage 0 status on the development PC
+
+| Work package | Verified or pending |
+|---|---|
+| WP0.1 Decisions | IIS publication, SQL Server and General Retail first are recorded. The first migration uses a shared database (D04). Shared catalog policy remains open. |
+| WP0.2 Compatibility | IIS 10 serves the frontend and starts Python 3.11 through HTTP Platform Handler. The backend queries SQL Server Standard 15.0.2220.5 through ODBC Driver 18 using its IIS Windows identity. A SQL probe created and altered a table, wrote and read Arabic text in an NVARCHAR column, and rolled back the changes. Framework-specific migrations, Arabic thermal printing and device SDK tests are pending. |
+| WP0.3 Repository and localization | Initial commit is on main. The published frontend and backend have separate folders under AEye/Release. Live SQL files in AEye/DB are excluded from Git. CI, application framework and bilingual UI checks are pending. |
+| WP0.4–WP0.5 Application foundation | The tenant tables, scoped permission checks, audit storage and durable outbox are installed. Database smoke tests covered lease claims, retry scheduling and expired-claim review. Local sign-in, scoped organization, branch and warehouse visibility, revocation and session audit events passed through IIS. Per-action authorization for business endpoints, business audit producers and the integration worker service are pending. |
+| WP0.6–WP0.7 Operations and acceptance | Local IIS liveness and database readiness passed. A clean install, backup/restore rehearsal, production HTTPS and acceptance testing remain pending. |
+
+The first tenant migration uses a shared AEye database. SQL Server rejects cross-organization warehouse references. Tenant-scoped reads and writes require application authorization and dedicated isolation tests before user access is enabled. Accounting (D05), offline rules (D06) and hardware selection (D07) remain open for their dependent work packages.

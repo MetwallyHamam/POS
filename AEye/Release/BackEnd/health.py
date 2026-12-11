@@ -1,9 +1,10 @@
-from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 
 import pyodbc
+
+from local_auth import database_cursor, organization_workspace, organizations, sign_in, sign_out
 
 
 class HealthHandler(BaseHTTPRequestHandler):
@@ -11,25 +12,38 @@ class HealthHandler(BaseHTTPRequestHandler):
         if self.path in ("/api/health", "/health"):
             self.send_json(200, {"status": "ok"})
         elif self.path in ("/api/ready", "/ready"):
-            self.check_database()
+            self.run_database_action(HealthHandler.check_database)
+        elif self.path in ("/api/organizations", "/organizations"):
+            self.run_database_action(organizations)
+        elif self.path.partition("?")[0] in ("/api/workspace", "/workspace"):
+            self.run_database_action(organization_workspace)
         else:
             self.send_error(404)
 
-    def check_database(self):
-        try:
-            with closing(pyodbc.connect(
-                os.environ["AEYE_DATABASE_CONNECTION"], timeout=3
-            )) as connection:
-                connection.timeout = 3
-                with closing(connection.cursor()) as cursor:
-                    cursor.execute("SELECT 1")
-                    cursor.fetchone()
-        except pyodbc.Error as error:
-            self.log_error("Database readiness check failed (ODBC state %s)", error.args[0])
-            self.send_json(503, {"status": "unavailable", "database": "unavailable"})
-            return
+    def do_POST(self):
+        if self.path in ("/api/auth/sign-in", "/auth/sign-in"):
+            self.run_database_action(sign_in)
+        elif self.path in ("/api/auth/sign-out", "/auth/sign-out"):
+            self.run_database_action(sign_out)
+        else:
+            self.send_error(404)
 
-        self.send_json(200, {"status": "ready", "database": "ok"})
+    def run_database_action(self, action):
+        try:
+            action(self)
+        except pyodbc.Error as error:
+            self.log_error("Database operation failed (ODBC state %s)", error.args[0])
+            self.send_json(503, {"status": "unavailable"})
+
+    def check_database(self):
+        with database_cursor() as cursor:
+            cursor.execute(
+                "SELECT CONVERT(VARCHAR(23), CAST(clock.ServerTime AS DATETIME2(3)), 126)"
+                " + DATENAME(TZOFFSET, clock.ServerTime)"
+                " FROM (VALUES (SYSDATETIMEOFFSET())) AS clock(ServerTime)"
+            )
+            server_datetime = cursor.fetchone()[0]
+        self.send_json(200, {"status": "ready", "database": "ok", "server_datetime": server_datetime})
 
     def send_json(self, code, payload):
         body = json.dumps(payload).encode("utf-8")

@@ -1,18 +1,151 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<title>AEye system | Stage 0</title>
+<title>AEye system</title>
 <h1>AEye system</h1>
-<p>Stage 0 IIS compatibility check</p>
 <p id="status" role="status">Checking application readiness…</p>
+<p>Server time <time id="server-time">Unavailable</time></p>
+<form id="sign-in">
+  <label>Username <input name="login" autocomplete="username" required maxlength="100"></label>
+  <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="1024"></label>
+  <button>Sign in</button>
+</form>
+<p id="sign-in-status" role="status"></p>
+<section id="workspace" hidden>
+  <h2>Your organizations</h2>
+  <ul id="organizations"></ul>
+  <section id="organization-detail" aria-live="polite"></section>
+  <button id="sign-out" type="button">Sign out</button>
+</section>
 <script>
   const status = document.getElementById('status');
+  const serverTime = document.getElementById('server-time');
   fetch('/api/ready')
     .then(response => {
       if (!response.ok) throw new Error('Readiness request failed');
       return response.json();
     })
-    .then(result => { status.textContent = result.status === 'ready' ? 'Backend and database ready' : 'Application unavailable'; })
+    .then(result => {
+      if (result.status !== 'ready') throw new Error('Readiness check failed');
+      status.textContent = 'Backend and database ready';
+      serverTime.dateTime = result.server_datetime;
+      serverTime.textContent = result.server_datetime.replace('T', ' ');
+    })
     .catch(() => { status.textContent = 'Application unavailable'; });
+
+  const signIn = document.getElementById('sign-in');
+  const signOut = document.getElementById('sign-out');
+  const signInStatus = document.getElementById('sign-in-status');
+  const workspace = document.getElementById('workspace');
+  const organizations = document.getElementById('organizations');
+  const organizationDetail = document.getElementById('organization-detail');
+  let token;
+  let workspaceRequest = 0;
+
+  function labeledElement(tag, label) {
+    const element = document.createElement(tag);
+    element.textContent = label;
+    return element;
+  }
+
+  async function openOrganization(organization) {
+    const request = ++workspaceRequest;
+    organizationDetail.textContent = 'Loading branches and warehouses…';
+    try {
+      const response = await fetch('/api/workspace?organization=' + encodeURIComponent(organization.id), {
+        headers: { Authorization: 'Bearer ' + token }
+      });
+      if (!response.ok) throw new Error('Organization unavailable');
+      const details = await response.json();
+      if (request !== workspaceRequest) return;
+
+      const heading = labeledElement('h3', details.name);
+      const branches = document.createElement('ul');
+      for (const branch of details.branches) {
+        const item = labeledElement('li', branch.name);
+        if (branch.warehouses.length) {
+          const warehouses = document.createElement('ul');
+          warehouses.append(...branch.warehouses.map(warehouse => labeledElement('li', warehouse.name)));
+          item.append(warehouses);
+        }
+        branches.append(item);
+      }
+      organizationDetail.replaceChildren(heading, details.branches.length
+        ? branches : labeledElement('p', 'No branches are available.'));
+    } catch {
+      if (request === workspaceRequest) organizationDetail.textContent = 'Organization details are unavailable.';
+    }
+  }
+
+  signIn.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = signIn.querySelector('button');
+    button.disabled = true;
+    signInStatus.textContent = 'Signing in…';
+    try {
+      const response = await fetch('/api/auth/sign-in', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.fromEntries(new FormData(signIn)))
+      });
+      if (response.status === 401) {
+        signInStatus.textContent = 'Sign-in failed. Check your credentials or try again in a few minutes.';
+        return;
+      }
+      if (!response.ok) throw new Error('Sign-in unavailable');
+      ({ token } = await response.json());
+      const access = await fetch('/api/organizations', {
+        headers: { Authorization: 'Bearer ' + token }
+      });
+      if (!access.ok) throw new Error('Organizations unavailable');
+      const result = await access.json();
+      organizations.replaceChildren(...result.organizations.map(organization => {
+        const item = document.createElement('li');
+        const button = labeledElement('button', organization.name);
+        button.type = 'button';
+        button.addEventListener('click', () => openOrganization(organization));
+        item.append(button);
+        return item;
+      }));
+      organizationDetail.textContent = result.organizations.length ? 'Select an organization.' : 'No organizations assigned.';
+      signIn.hidden = true;
+      workspace.hidden = false;
+      signInStatus.textContent = '';
+    } catch {
+      if (token) {
+        await fetch('/api/auth/sign-out', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token }
+        }).catch(() => {});
+        token = undefined;
+      }
+      signInStatus.textContent = 'Sign-in is temporarily unavailable.';
+    } finally {
+      signIn.elements.password.value = '';
+      button.disabled = false;
+    }
+  });
+
+  signOut.addEventListener('click', async () => {
+    signOut.disabled = true;
+    try {
+      const response = await fetch('/api/auth/sign-out', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token }
+      });
+      if (!response.ok && response.status !== 401) throw new Error('Sign-out failed');
+      token = undefined;
+      workspaceRequest++;
+      organizationDetail.replaceChildren();
+      organizations.replaceChildren();
+      workspace.hidden = true;
+      signIn.hidden = false;
+      signInStatus.textContent = 'Signed out.';
+    } catch {
+      signInStatus.textContent = 'Sign-out could not be confirmed. Try again.';
+    } finally {
+      signOut.disabled = false;
+    }
+  });
 </script>
 </html>

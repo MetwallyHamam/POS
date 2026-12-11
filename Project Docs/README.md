@@ -24,7 +24,7 @@ AEye system is a point-of-sale (POS) platform. IIS publishes both the frontend a
 | D01 | Python, IIS publication for frontend and backend, Microsoft SQL Server, English/Arabic, multi-org/branch, device support, audit, backup, AI last | User requirements |
 | D02 | General Retail then Restaurants then Cafés; remaining industry order | Proposed roadmap, confirm later sequence |
 | D03 | Django/DRF, React, ASGI, Windows agents | Proposed; compatibility spike required |
-| D04 | Tenant database topology and shared catalog policies | Open |
+| D04 | One shared AEye database with organization-scoped data | Initial implementation assumption. Shared catalog rules remain open. |
 | D05 | Accounting depth, costing, rounding, tax obligations | Open |
 | D06 | Offline sales limits and conflict policy | Open |
 | D07 | Device models and provider contracts | Open |
