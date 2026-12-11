@@ -2,3 +2,6 @@
 /AEye/DB/*.mdf
 /AEye/DB/*.ndf
 /AEye/DB/*.ldf
+
+# Local database backups and recovery rehearsal files
+/AEye/DB/Backups/

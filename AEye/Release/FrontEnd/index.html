@@ -1,25 +1,70 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AEye system</title>
 <h1>AEye system</h1>
+<button id="language" type="button" lang="ar">العربية</button>
 <p id="status" role="status">Checking application readiness…</p>
-<p>Server time <time id="server-time">Unavailable</time></p>
+<p><span data-label="serverTime">Server time</span> <time id="server-time" dir="ltr">Unavailable</time></p>
 <form id="sign-in">
-  <label>Username <input name="login" autocomplete="username" required maxlength="100"></label>
-  <label>Password <input name="password" type="password" autocomplete="current-password" required maxlength="1024"></label>
-  <button>Sign in</button>
+  <label><span data-label="username">Username</span> <input name="login" autocomplete="username" dir="ltr" required maxlength="100"></label>
+  <label><span data-label="password">Password</span> <input name="password" type="password" autocomplete="current-password" dir="ltr" required maxlength="1024"></label>
+  <button data-label="signIn">Sign in</button>
 </form>
 <p id="sign-in-status" role="status"></p>
 <section id="workspace" hidden>
-  <h2>Your organizations</h2>
+  <h2 data-label="organizations">Your organizations</h2>
   <ul id="organizations"></ul>
   <section id="organization-detail" aria-live="polite"></section>
-  <button id="sign-out" type="button">Sign out</button>
+  <button id="sign-out" type="button" data-label="signOut">Sign out</button>
 </section>
 <script>
+  const copy = {
+    en: {
+      checking: 'Checking application readiness…', ready: 'Backend and database ready',
+      unavailable: 'Application unavailable', noTime: 'Unavailable', serverTime: 'Server time',
+      username: 'Username', password: 'Password', signIn: 'Sign in', signOut: 'Sign out',
+      organizations: 'Your organizations', loading: 'Loading branches and warehouses…',
+      noBranches: 'No branches are available.', noOrganizations: 'No organizations assigned.',
+      selectOrganization: 'Select an organization.', workspaceError: 'Organization details are unavailable.',
+      signingIn: 'Signing in…', invalidCredentials: 'Sign-in failed. Check your credentials or try again in a few minutes.',
+      signInError: 'Sign-in is temporarily unavailable.', signedOut: 'Signed out.',
+      signOutError: 'Sign-out could not be confirmed. Try again.'
+    },
+    ar: {
+      checking: 'جارٍ التحقق من جاهزية النظام…', ready: 'الخادم وقاعدة البيانات جاهزان',
+      unavailable: 'النظام غير متاح', noTime: 'غير متاح', serverTime: 'وقت الخادم',
+      username: 'اسم المستخدم', password: 'كلمة المرور', signIn: 'تسجيل الدخول', signOut: 'تسجيل الخروج',
+      organizations: 'مؤسساتك', loading: 'جارٍ تحميل الفروع والمخازن…',
+      noBranches: 'لا توجد فروع متاحة.', noOrganizations: 'لم تُعيَّن لك أي مؤسسة.',
+      selectOrganization: 'اختر مؤسسة.', workspaceError: 'تفاصيل المؤسسة غير متاحة.',
+      signingIn: 'جارٍ تسجيل الدخول…', invalidCredentials: 'تعذّر تسجيل الدخول. تحقّق من البيانات أو أعد المحاولة بعد دقائق.',
+      signInError: 'تسجيل الدخول غير متاح مؤقتًا.', signedOut: 'تم تسجيل الخروج.',
+      signOutError: 'تعذّر تأكيد تسجيل الخروج. حاول مرة أخرى.'
+    }
+  };
+  let locale = 'en';
+  const language = document.getElementById('language');
+
+  function showLabel(element, key) {
+    element.dataset.label = key;
+    element.textContent = key ? copy[locale][key] : '';
+  }
+
+  language.addEventListener('click', () => {
+    locale = locale === 'en' ? 'ar' : 'en';
+    document.documentElement.lang = locale;
+    document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
+    language.lang = locale === 'ar' ? 'en' : 'ar';
+    language.textContent = locale === 'ar' ? 'English' : 'العربية';
+    document.querySelectorAll('[data-label]').forEach(element => showLabel(element, element.dataset.label));
+  });
+
   const status = document.getElementById('status');
   const serverTime = document.getElementById('server-time');
+  showLabel(status, 'checking');
+  showLabel(serverTime, 'noTime');
   fetch('/api/ready')
     .then(response => {
       if (!response.ok) throw new Error('Readiness request failed');
@@ -27,11 +72,12 @@
     })
     .then(result => {
       if (result.status !== 'ready') throw new Error('Readiness check failed');
-      status.textContent = 'Backend and database ready';
+      showLabel(status, 'ready');
+      delete serverTime.dataset.label;
       serverTime.dateTime = result.server_datetime;
       serverTime.textContent = result.server_datetime.replace('T', ' ');
     })
-    .catch(() => { status.textContent = 'Application unavailable'; });
+    .catch(() => { showLabel(status, 'unavailable'); });
 
   const signIn = document.getElementById('sign-in');
   const signOut = document.getElementById('sign-out');
@@ -50,7 +96,7 @@
 
   async function openOrganization(organization) {
     const request = ++workspaceRequest;
-    organizationDetail.textContent = 'Loading branches and warehouses…';
+    showLabel(organizationDetail, 'loading');
     try {
       const response = await fetch('/api/workspace?organization=' + encodeURIComponent(organization.id), {
         headers: { Authorization: 'Bearer ' + token }
@@ -63,17 +109,25 @@
       const branches = document.createElement('ul');
       for (const branch of details.branches) {
         const item = labeledElement('li', branch.name);
+        item.dir = 'auto';
         if (branch.warehouses.length) {
           const warehouses = document.createElement('ul');
-          warehouses.append(...branch.warehouses.map(warehouse => labeledElement('li', warehouse.name)));
+          warehouses.append(...branch.warehouses.map(warehouse => {
+            const name = labeledElement('li', warehouse.name);
+            name.dir = 'auto';
+            return name;
+          }));
           item.append(warehouses);
         }
         branches.append(item);
       }
-      organizationDetail.replaceChildren(heading, details.branches.length
-        ? branches : labeledElement('p', 'No branches are available.'));
+      heading.dir = 'auto';
+      const empty = document.createElement('p');
+      showLabel(empty, 'noBranches');
+      delete organizationDetail.dataset.label;
+      organizationDetail.replaceChildren(heading, details.branches.length ? branches : empty);
     } catch {
-      if (request === workspaceRequest) organizationDetail.textContent = 'Organization details are unavailable.';
+      if (request === workspaceRequest) showLabel(organizationDetail, 'workspaceError');
     }
   }
 
@@ -81,7 +135,7 @@
     event.preventDefault();
     const button = signIn.querySelector('button');
     button.disabled = true;
-    signInStatus.textContent = 'Signing in…';
+    showLabel(signInStatus, 'signingIn');
     try {
       const response = await fetch('/api/auth/sign-in', {
         method: 'POST',
@@ -89,7 +143,7 @@
         body: JSON.stringify(Object.fromEntries(new FormData(signIn)))
       });
       if (response.status === 401) {
-        signInStatus.textContent = 'Sign-in failed. Check your credentials or try again in a few minutes.';
+        showLabel(signInStatus, 'invalidCredentials');
         return;
       }
       if (!response.ok) throw new Error('Sign-in unavailable');
@@ -102,15 +156,16 @@
       organizations.replaceChildren(...result.organizations.map(organization => {
         const item = document.createElement('li');
         const button = labeledElement('button', organization.name);
+        button.dir = 'auto';
         button.type = 'button';
         button.addEventListener('click', () => openOrganization(organization));
         item.append(button);
         return item;
       }));
-      organizationDetail.textContent = result.organizations.length ? 'Select an organization.' : 'No organizations assigned.';
+      showLabel(organizationDetail, result.organizations.length ? 'selectOrganization' : 'noOrganizations');
       signIn.hidden = true;
       workspace.hidden = false;
-      signInStatus.textContent = '';
+      showLabel(signInStatus, '');
     } catch {
       if (token) {
         await fetch('/api/auth/sign-out', {
@@ -119,7 +174,7 @@
         }).catch(() => {});
         token = undefined;
       }
-      signInStatus.textContent = 'Sign-in is temporarily unavailable.';
+      showLabel(signInStatus, 'signInError');
     } finally {
       signIn.elements.password.value = '';
       button.disabled = false;
@@ -136,13 +191,14 @@
       if (!response.ok && response.status !== 401) throw new Error('Sign-out failed');
       token = undefined;
       workspaceRequest++;
+      delete organizationDetail.dataset.label;
       organizationDetail.replaceChildren();
       organizations.replaceChildren();
       workspace.hidden = true;
       signIn.hidden = false;
-      signInStatus.textContent = 'Signed out.';
+      showLabel(signInStatus, 'signedOut');
     } catch {
-      signInStatus.textContent = 'Sign-out could not be confirmed. Try again.';
+      showLabel(signInStatus, 'signOutError');
     } finally {
       signOut.disabled = false;
     }

@@ -68,3 +68,9 @@ Provision a local account from the repository root with `pwsh -File .\AEye\DB\Ne
 The development site is bound to loopback and serves HTTP. Publish an HTTPS site before making sign-in available across a network. Business audit wiring and a running integration worker with an approved adapter are pending.
 
 Migration 007 adds the organization workspace. Signed-in users can open an assigned organization to see branches and warehouses within their assigned scope. The API returns the same forbidden response for unknown and unassigned organizations. The IIS test covered a warehouse-restricted account and Arabic branch names.
+
+### Stage 0 database recovery rehearsal
+
+Run `pwsh -File .\AEye\DB\Backup-AEye.ps1` under an authorized database backup identity. The script creates a new copy-only checksum backup in `AEye/DB/Backups` and verifies it. Use a deployment `-SqlCredential` if Windows authentication is unavailable. The SQL Server service requires write access to this folder. Backup files are excluded from Git.
+
+The development PC successfully restored a rehearsal backup to an isolated database and ran `DBCC CHECKDB`. A separate empty SQL Server database passed all seven migrations and a full replay. Both scratch databases were removed after testing. The migration runner accepts `-InstallProbeDatabase` for an explicitly named disposable database matching `AEye_InstallProbe_<10 lowercase hex characters>`.

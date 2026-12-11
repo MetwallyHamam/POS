@@ -1,6 +1,8 @@
 [CmdletBinding()]
 param(
     [string] $Server = 'localhost',
+    [ValidatePattern('\AAEye_InstallProbe_[a-f0-9]{10}\z')]
+    [string] $InstallProbeDatabase,
     [string] $ServerTimeZone,
     [PSCredential] $SqlCredential,
     [switch] $TrustServerCertificate
@@ -16,7 +18,7 @@ if (-not $ServerTimeZone) {
 
 $options = [System.Data.SqlClient.SqlConnectionStringBuilder]::new()
 $options['Data Source'] = $Server
-$options['Initial Catalog'] = 'AEye'
+$options['Initial Catalog'] = if ($InstallProbeDatabase) { $InstallProbeDatabase } else { 'AEye' }
 $options['Integrated Security'] = -not $SqlCredential
 $options['Encrypt'] = $true
 $options['TrustServerCertificate'] = [bool] $TrustServerCertificate
@@ -37,6 +39,14 @@ try {
         $parameter.Value = $ServerTimeZone
         [void] $command.ExecuteNonQuery()
         $command.Parameters.Clear()
+
+        if ($InstallProbeDatabase) {
+            $command.CommandText = "EXEC sys.sp_set_session_context @key=N'AEye.InstallProbe', @value=@Database;"
+            $parameter = $command.Parameters.Add('@Database', [System.Data.SqlDbType]::NVarChar, 128)
+            $parameter.Value = $InstallProbeDatabase
+            [void] $command.ExecuteNonQuery()
+            $command.Parameters.Clear()
+        }
 
         $directory = Join-Path $PSScriptRoot 'Migrations'
         $migrations = Get-ChildItem -LiteralPath $directory -Filter '*.sql' -File | Sort-Object Name

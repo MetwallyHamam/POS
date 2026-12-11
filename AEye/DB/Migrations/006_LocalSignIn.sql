@@ -2,7 +2,9 @@ SET NOCOUNT ON;
 SET XACT_ABORT ON;
 
 IF DB_NAME() <> N'AEye'
-    THROW 50001, 'Run this migration against the AEye database.', 1;
+   AND (DB_NAME() NOT LIKE N'AEye[_]InstallProbe[_]%'
+        OR COALESCE(CONVERT(SYSNAME, SESSION_CONTEXT(N'AEye.InstallProbe')), N'') <> DB_NAME())
+    THROW 50001, 'Run this migration against AEye or an explicitly enabled install probe.', 1;
 
 BEGIN TRY
     BEGIN TRANSACTION;
