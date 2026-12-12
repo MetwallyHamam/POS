@@ -10,8 +10,8 @@ HTTPS JSON REST `/api/v1`; OpenAPI generated and versioned. Organization/branch 
 | POST /auth/login | Authenticate | public/rate limited |
 | GET /me/scopes | Authorized scopes | authenticated |
 | GET /organizations/{id}/branches | Branch list | org.read |
-| POST /items | Create item | catalog.item.manage |
-| GET /barcodes/resolve?code= | Resolve item/unit | catalog.read |
+| POST /items?organization= | Create item | catalog.item.manage |
+| GET /barcodes/resolve?organization=&code= | Resolve item/unit | catalog.read |
 | POST /pricing/quote | Calculate price and provenance | pricing.quote |
 | POST /pricelists/{id}/publish | Publish approved version | pricing.publish |
 | GET /inventory/balances | Scoped stock | inventory.read |
@@ -29,6 +29,14 @@ HTTPS JSON REST `/api/v1`; OpenAPI generated and versioned. Organization/branch 
 | GET /reports/sales | Scoped reporting | reports.sales.read |
 | GET /health/live | Process liveness | restricted network or minimal public response |
 | GET /health/ready | Dependency readiness | restricted |
+
+## Retail catalog
+
+Both routes use a local sign-in bearer token and take the organization's public UUID in the `organization` query parameter. Grant the route's permission through an organization-level role assignment. Branch and warehouse assignments do not grant organization-level catalog access.
+
+Send `POST /api/v1/items` with a UUID in the `Idempotency-Key` header and a JSON body containing `sku`, the public UUID `base_unit_id`, and at least one of `name_ar` or `name_en`. The optional `tracking_mode` is `None` (default) or `Batch`. The base unit must be active in the requested organization. The request creates the item, its base-unit conversion and an audit event together, then returns HTTP 201 with `{"id":"<item UUID>"}`. A UUID in `X-Correlation-ID` is optional. For the same user and organization, retrying the same normalized request with the same key returns the original item UUID. Reusing a key with different data or submitting a duplicate SKU returns HTTP 409.
+
+Send `GET /api/v1/barcodes/resolve` with a URL-encoded `code` of up to 64 printable ASCII characters. The lookup trims surrounding whitespace and preserves case and leading zeroes. The response includes the item and unit public IDs, item SKU and names, tracking mode, barcode, decimal string conversion factor, and sell and purchase flags. Missing or inactive barcodes, items, units and item-unit mappings return HTTP 404.
 
 ## Checkout example (illustrative)
 ```json

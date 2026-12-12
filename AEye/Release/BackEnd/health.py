@@ -5,6 +5,7 @@ import os
 import pyodbc
 
 from local_auth import database_cursor, organization_workspace, organizations, sign_in, sign_out
+from retail_catalog import create_item, resolve_barcode
 
 
 class HealthHandler(BaseHTTPRequestHandler):
@@ -17,6 +18,8 @@ class HealthHandler(BaseHTTPRequestHandler):
             self.run_database_action(organizations)
         elif self.path.partition("?")[0] in ("/api/workspace", "/workspace"):
             self.run_database_action(organization_workspace)
+        elif self.path.partition("?")[0] in ("/api/v1/barcodes/resolve", "/v1/barcodes/resolve"):
+            self.run_database_action(resolve_barcode)
         else:
             self.send_error(404)
 
@@ -25,6 +28,8 @@ class HealthHandler(BaseHTTPRequestHandler):
             self.run_database_action(sign_in)
         elif self.path in ("/api/auth/sign-out", "/auth/sign-out"):
             self.run_database_action(sign_out)
+        elif self.path.partition("?")[0] in ("/api/v1/items", "/v1/items"):
+            self.run_database_action(create_item)
         else:
             self.send_error(404)
 
