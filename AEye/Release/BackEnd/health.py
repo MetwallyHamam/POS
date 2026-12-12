@@ -8,6 +8,7 @@ from catalog_categories import category_request
 from catalog_import import import_items
 from local_auth import database_cursor, organization_workspace, organizations, sign_in, sign_out
 from price_workbook import price_request
+from pricing_api import pricing_request, publish_tax_policy
 from retail_catalog import create_item, item_barcodes, item_units, list_items, resolve_barcode, update_item
 
 
@@ -48,6 +49,10 @@ class HealthHandler(BaseHTTPRequestHandler):
             self.run_database_action(import_items)
         elif self.path.partition("?")[0] in ("/api/v1/price-workbook", "/v1/price-workbook"):
             self.run_database_action(price_request)
+        elif self.path.partition("?")[0] in ("/api/v1/pricing/quote", "/v1/pricing/quote"):
+            self.run_database_action(pricing_request)
+        elif self.path.partition("?")[0] in ("/api/v1/pricing/tax-policy", "/v1/pricing/tax-policy"):
+            self.run_database_action(publish_tax_policy)
         elif self.path.partition("?")[0] in ("/api/v1/categories", "/v1/categories", "/api/v1/units", "/v1/units"):
             self.run_database_action(category_request)
         else:
