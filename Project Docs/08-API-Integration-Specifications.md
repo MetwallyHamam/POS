@@ -11,6 +11,8 @@ HTTPS JSON REST `/api/v1`; OpenAPI generated and versioned. Organization/branch 
 | GET /me/scopes | Authorized scopes | authenticated |
 | GET /organizations/{id}/branches | Branch list | org.read |
 | POST /items?organization= | Create item | catalog.item.manage |
+| GET /items?organization= | Search or list items | catalog.read |
+| PUT /items?organization=&item= | Update item names and active status | catalog.item.manage |
 | GET /barcodes/resolve?organization=&code= | Resolve item/unit | catalog.read |
 | GET /categories?organization= | List organization categories | catalog.read |
 | POST /categories?organization= | Create category | catalog.item.manage |
@@ -44,6 +46,10 @@ Both routes use a local sign-in bearer token and take the organization's public 
 Send `POST /api/v1/items` with a UUID in the `Idempotency-Key` header and a JSON body containing public UUIDs `category_id` and `base_unit_id` and at least one of `name_ar` or `name_en`. The category and active base unit must belong to the requested organization. Enter `sku` to set the item code manually, or leave it blank to generate it. The optional `tracking_mode` is `None` (default) or `Batch`. The request creates the item, base-unit conversion, category link, and audit event together. HTTP 201 returns the item `id` and `sku`. A UUID in `X-Correlation-ID` is optional. Retrying the same normalized request with the same key returns the original item ID and code. Reusing a key with different data or submitting a duplicate manual SKU returns HTTP 409.
 
 Send `GET /api/v1/barcodes/resolve` with a URL-encoded `code` of up to 64 printable ASCII characters. The lookup trims surrounding whitespace and preserves case and leading zeroes. The response includes the item and unit public IDs, item SKU and names, tracking mode, barcode, decimal string conversion factor, and sell and purchase flags. Missing or inactive barcodes, items, units and item-unit mappings return HTTP 404.
+
+Use `GET /api/v1/items?organization=<uuid>` to list active and inactive catalog items. The optional `search` parameter matches a literal substring in the item code or either name. The response contains up to 50 `items` and a `next` cursor for the next page. Send that cursor as `after` with the same search. Each item includes its `version` for editing.
+
+Use `PUT /api/v1/items?organization=<uuid>&item=<uuid>` with the item's current `version`, an `is_active` boolean, and at least one of `name_ar` and `name_en`. Omitted names are cleared. The response returns the current `version`. If another change has already updated the item, the API returns HTTP 409 and the client must reload before editing. Deactivated items remain visible in the item list and are excluded from barcode lookup.
 
 ### Categories
 

@@ -6,7 +6,7 @@ import pyodbc
 
 from catalog_categories import category_request
 from local_auth import database_cursor, organization_workspace, organizations, sign_in, sign_out
-from retail_catalog import create_item, resolve_barcode
+from retail_catalog import create_item, list_items, resolve_barcode, update_item
 
 
 class HealthHandler(BaseHTTPRequestHandler):
@@ -21,6 +21,8 @@ class HealthHandler(BaseHTTPRequestHandler):
             self.run_database_action(organization_workspace)
         elif self.path.partition("?")[0] in ("/api/v1/barcodes/resolve", "/v1/barcodes/resolve"):
             self.run_database_action(resolve_barcode)
+        elif self.path.partition("?")[0] in ("/api/v1/items", "/v1/items"):
+            self.run_database_action(list_items)
         elif self.path.partition("?")[0] in (
             "/api/v1/categories", "/v1/categories", "/api/v1/item-categories", "/v1/item-categories",
             "/api/v1/units", "/v1/units",
@@ -42,7 +44,9 @@ class HealthHandler(BaseHTTPRequestHandler):
             self.send_error(404)
 
     def do_PUT(self):
-        if self.path.partition("?")[0] in (
+        if self.path.partition("?")[0] in ("/api/v1/items", "/v1/items"):
+            self.run_database_action(update_item)
+        elif self.path.partition("?")[0] in (
             "/api/v1/item-categories", "/v1/item-categories",
             "/api/v1/category-item-code", "/v1/category-item-code",
         ):

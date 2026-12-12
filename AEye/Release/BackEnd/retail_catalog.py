@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID, uuid4
 
@@ -17,14 +18,14 @@ def catalog_error(handler, status, code, correlation_id, field=None):
     })
 
 
-def query_parameters(handler, fields):
+def query_parameters(handler, fields, optional=()):
     query = parse_qs(
         urlsplit(handler.path).query, keep_blank_values=True,
-        strict_parsing=True, errors="strict", max_num_fields=len(fields),
+        strict_parsing=True, errors="strict", max_num_fields=len(fields) + len(optional),
     )
-    if query.keys() != set(fields) or any(len(values) != 1 for values in query.values()):
+    if not set(fields) <= query.keys() <= set(fields + optional) or any(len(values) != 1 for values in query.values()):
         raise ValueError
-    return [query[field][0] for field in fields]
+    return [query[field][0] if field in query else None for field in fields + optional]
 
 
 def bounded_text(value, max_units):
@@ -112,6 +113,72 @@ def create_item(handler):
 def send_access_error(handler, status, correlation_id):
     code = "authentication_required" if status == 401 else "catalog_access_denied"
     catalog_error(handler, status, code, correlation_id)
+
+
+def list_items(handler):
+    correlation_id = str(uuid4())
+    token = request_token(handler.headers)
+    if not token:
+        catalog_error(handler, 401, "authentication_required", correlation_id)
+        return
+
+    try:
+        organization, after, search = query_parameters(handler, ("organization",), ("after", "search"))
+        organization = str(UUID(organization))
+        after = str(UUID(after)) if after is not None else None
+        search = bounded_text(search, 200) if search else None
+    except ValueError:
+        catalog_error(handler, 400, "invalid_request", correlation_id)
+        return
+
+    with database_cursor() as cursor:
+        cursor.execute("EXEC catalog.ListSessionItems ?, ?, ?, ?", token_digest(token), organization, after, search)
+        result = cursor.fetchone()
+
+    if result.StatusCode == 200:
+        items = json.loads(result.Items or "[]")
+        handler.send_json(200, {"items": items[:50], "next": items[49]["id"] if len(items) > 50 else None})
+    elif result.StatusCode == 400:
+        catalog_error(handler, 400, "invalid_item_cursor", correlation_id, "after")
+    else:
+        send_access_error(handler, result.StatusCode, correlation_id)
+
+
+def update_item(handler):
+    correlation_id = str(uuid4())
+    token = request_token(handler.headers)
+    if not token:
+        catalog_error(handler, 401, "authentication_required", correlation_id)
+        return
+
+    try:
+        organization, item = [str(UUID(value)) for value in query_parameters(handler, ("organization", "item"))]
+        payload = json_request(handler, {"name_ar", "name_en", "is_active", "version"})
+        names = catalog_names(payload)
+        active = payload["is_active"]
+        version = payload["version"]
+        if not isinstance(active, bool) or not isinstance(version, str) or not re.fullmatch(r"[0-9a-fA-F]{16}", version):
+            raise ValueError
+        if "X-Correlation-ID" in handler.headers:
+            correlation_id = str(UUID(handler.headers["X-Correlation-ID"]))
+    except (ValueError, TypeError, KeyError, AttributeError):
+        catalog_error(handler, 400, "invalid_request", correlation_id)
+        return
+
+    with database_cursor() as cursor:
+        cursor.execute(
+            "EXEC catalog.UpdateSessionItem ?, ?, ?, ?, ?, ?, ?, ?",
+            token_digest(token), organization, item, pyodbc.Binary(bytes.fromhex(version)), *names, active, correlation_id,
+        )
+        result = cursor.fetchone()
+
+    if result.StatusCode == 200:
+        handler.send_json(200, {"version": result.Version})
+    elif result.StatusCode in (404, 409):
+        code = "item_not_found" if result.StatusCode == 404 else "item_changed"
+        catalog_error(handler, result.StatusCode, code, correlation_id)
+    else:
+        send_access_error(handler, result.StatusCode, correlation_id)
 
 
 def resolve_barcode(handler):

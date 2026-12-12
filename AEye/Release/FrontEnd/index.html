@@ -7,6 +7,7 @@
   #catalog { max-inline-size: 40rem; border-block-start: 1px solid #bbb; margin-block: 1rem; }
   #catalog-controls { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
   #catalog label { display: grid; gap: .25rem; max-inline-size: 28rem; }
+  #catalog-category-links label { display: flex; align-items: center; gap: .5rem; }
   #catalog input, #catalog select, #catalog button { font: inherit; padding: .25rem .45rem; }
   #catalog summary { cursor: pointer; }
   #catalog details, .catalog-form { margin-block: .75rem; }
@@ -30,6 +31,31 @@
     <h3 id="catalog-title" data-label="catalog">Item catalog</h3>
     <p id="catalog-status" role="status"></p>
     <fieldset id="catalog-controls" disabled>
+      <details>
+        <summary data-label="existingItems">Existing items</summary>
+        <form id="catalog-search">
+          <label><span data-label="itemSearch">Item code or name</span> <input name="search" maxlength="200" dir="auto"></label>
+          <button data-label="searchItems">Search</button>
+        </form>
+        <p id="catalog-list-status" role="status"></p>
+        <ul id="catalog-item-results"></ul>
+        <button id="catalog-more" type="button" hidden data-label="moreItems">More items</button>
+        <form id="catalog-edit" class="catalog-form" hidden>
+          <p><bdi id="catalog-edit-code"></bdi></p>
+          <label><span data-label="englishName">English name</span> <input name="name_en" dir="auto" maxlength="200"></label>
+          <label><span data-label="arabicName">Arabic name</span> <input name="name_ar" dir="auto" maxlength="200"></label>
+          <label><span data-label="itemActive">Active item</span> <input name="is_active" type="checkbox"></label>
+          <button data-label="saveItem">Save item</button>
+        </form>
+        <form id="catalog-edit-categories" class="catalog-form" hidden>
+          <fieldset>
+            <legend data-label="assignedCategories">Assigned categories</legend>
+            <div id="catalog-category-links"></div>
+          </fieldset>
+          <p id="catalog-link-status" role="status"></p>
+          <button data-label="saveCategories">Save categories</button>
+        </form>
+      </details>
       <label><span data-label="category">Category</span> <select id="catalog-category" required form="catalog-item"></select></label>
       <form id="catalog-digits" class="catalog-form" hidden>
         <label><span data-label="codeDigits">Item code digits</span> <input name="digits" type="number" min="1" max="18" step="1" required></label>
@@ -103,6 +129,23 @@
       categorySaved: "Category saved.",
       unitSaved: "Unit saved.",
       itemSaved: "Item created",
+      existingItems: "Existing items",
+      itemSearch: "Item code or name",
+      searchItems: "Search",
+      moreItems: "More items",
+      itemActive: "Active item",
+      saveItem: "Save item",
+      noItems: "No items found.",
+      itemsLoading: "Loading items…",
+      itemsError: "Items could not be loaded.",
+      itemUpdated: "Item saved.",
+      assignedCategories: "Assigned categories",
+      saveCategories: "Save categories",
+      linksLoading: "Loading assigned categories…",
+      linksError: "Assigned categories could not be loaded. Reopen the item to try again.",
+      linksSaved: "Categories saved.",
+      item_changed: "This item changed. Search again and reopen it before editing.",
+      item_not_found: "This item is unavailable.",
       duplicate_sku: "This item code is already in use.",
       duplicate_category_code: "This category code is already in use.",
       duplicate_unit_code: "This unit code is already in use.",
@@ -146,6 +189,23 @@
       categorySaved: "تم حفظ الفئة.",
       unitSaved: "تم حفظ الوحدة.",
       itemSaved: "تم إنشاء الصنف",
+      existingItems: "الأصناف الحالية",
+      itemSearch: "رمز الصنف أو اسمه",
+      searchItems: "بحث",
+      moreItems: "المزيد من الأصناف",
+      itemActive: "صنف نشط",
+      saveItem: "حفظ الصنف",
+      noItems: "لا توجد أصناف مطابقة.",
+      itemsLoading: "جارٍ تحميل الأصناف…",
+      itemsError: "تعذّر تحميل الأصناف.",
+      itemUpdated: "تم حفظ الصنف.",
+      assignedCategories: "الفئات المرتبطة",
+      saveCategories: "حفظ الفئات",
+      linksLoading: "جارٍ تحميل الفئات المرتبطة…",
+      linksError: "تعذّر تحميل الفئات المرتبطة. افتح الصنف مرة أخرى للمحاولة.",
+      linksSaved: "تم حفظ الفئات.",
+      item_changed: "تغيّر هذا الصنف. أعد البحث وافتحه قبل التعديل.",
+      item_not_found: "هذا الصنف غير متاح.",
       duplicate_sku: "رمز الصنف مستخدم بالفعل.",
       duplicate_category_code: "رمز الفئة مستخدم بالفعل.",
       duplicate_unit_code: "رمز الوحدة مستخدم بالفعل.",
@@ -172,6 +232,7 @@
     if (catalogOrganization) {
       catalogOptions(categoryPicker, catalogCategories, 'pickCategory');
       catalogOptions(unitPicker, catalogUnits, 'pickUnit');
+      updateCategoryLinkLabels();
     }
   });
 
@@ -215,6 +276,135 @@
   let catalogCategories = [];
   let catalogUnits = [];
   let itemRetry;
+
+  const searchForm = document.getElementById('catalog-search');
+  const itemResults = document.getElementById('catalog-item-results');
+  const itemListStatus = document.getElementById('catalog-list-status');
+  const moreItems = document.getElementById('catalog-more');
+  const editForm = document.getElementById('catalog-edit');
+  const editCode = document.getElementById('catalog-edit-code');
+  const linkForm = document.getElementById('catalog-edit-categories');
+  const categoryLinks = document.getElementById('catalog-category-links');
+  const linkStatus = document.getElementById('catalog-link-status');
+  let selectedItem;
+  let itemSearch = '';
+  let nextItems;
+  let itemListRequest = 0;
+  let categoryLinkRequest = 0;
+
+  function updateCategoryLinkLabels() {
+    for (const label of categoryLinks.querySelectorAll('[data-category-id]')) {
+      const category = catalogCategories.find(row => row.id === label.dataset.categoryId);
+      if (category) {
+        const name = locale === 'ar' ? category.name_ar || category.name_en : category.name_en || category.name_ar;
+        label.textContent = category.code + ' · ' + name;
+      }
+    }
+  }
+
+  async function loadCategoryLinks(item) {
+    const workspace = workspaceRequest;
+    const request = ++categoryLinkRequest;
+    const submit = linkForm.querySelector('button');
+    linkForm.hidden = false;
+    categoryLinks.replaceChildren();
+    submit.disabled = true;
+    showLabel(linkStatus, 'linksLoading');
+    try {
+      const result = await catalogFetch('item-categories', { params: { item: item.id } });
+      if (workspace !== workspaceRequest || request !== categoryLinkRequest) return;
+      const assigned = new Set(result.categories.map(category => category.id.toLowerCase()));
+      categoryLinks.replaceChildren(...catalogCategories.map(category => {
+        const row = document.createElement('div');
+        const label = document.createElement('label');
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.name = 'category_id';
+        checkbox.value = category.id;
+        checkbox.checked = assigned.has(category.id.toLowerCase());
+        const name = document.createElement('bdi');
+        name.dataset.categoryId = category.id;
+        label.append(checkbox, name);
+        row.append(label);
+        return row;
+      }));
+      updateCategoryLinkLabels();
+      submit.disabled = false;
+      showLabel(linkStatus, '');
+    } catch {
+      if (workspace === workspaceRequest && request === categoryLinkRequest) showLabel(linkStatus, 'linksError');
+    }
+  }
+
+  function openItem(item) {
+    selectedItem = item;
+    editCode.textContent = item.sku;
+    editForm.elements.name_en.value = item.name_en || '';
+    editForm.elements.name_ar.value = item.name_ar || '';
+    editForm.elements.is_active.checked = item.is_active;
+    editForm.hidden = false;
+    loadCategoryLinks(item);
+  }
+
+  function resetItemResults() {
+    itemListRequest++;
+    categoryLinkRequest++;
+    nextItems = undefined;
+    itemResults.replaceChildren();
+    editForm.hidden = true;
+    linkForm.hidden = true;
+    categoryLinks.replaceChildren();
+    selectedItem = undefined;
+    moreItems.hidden = true;
+    showLabel(itemListStatus, '');
+  }
+
+  async function loadItems(append = false) {
+    const workspace = workspaceRequest;
+    const request = ++itemListRequest;
+    const params = {};
+    if (itemSearch) params.search = itemSearch;
+    if (append && nextItems) params.after = nextItems;
+    moreItems.disabled = true;
+    showLabel(itemListStatus, 'itemsLoading');
+    try {
+      const { items, next } = await catalogFetch('items', { params });
+      if (workspace !== workspaceRequest || request !== itemListRequest) return;
+
+      const entries = items.map(item => {
+        const row = document.createElement('li');
+        const button = labeledElement('button', '');
+        button.type = 'button';
+        const code = labeledElement('bdi', item.sku);
+        const name = labeledElement('bdi', item.name_en || item.name_ar);
+        button.append(code, ' · ', name);
+        button.addEventListener('click', () => openItem(item));
+        row.append(button);
+        return row;
+      });
+      if (append) itemResults.append(...entries);
+      else itemResults.replaceChildren(...entries);
+      nextItems = next;
+      moreItems.hidden = !next;
+      showLabel(itemListStatus, itemResults.children.length ? '' : 'noItems');
+    } catch {
+      if (workspace === workspaceRequest && request === itemListRequest) showLabel(itemListStatus, 'itemsError');
+    } finally {
+      if (workspace === workspaceRequest && request === itemListRequest) moreItems.disabled = false;
+    }
+  }
+
+  searchForm.addEventListener('submit', event => {
+    event.preventDefault();
+    itemSearch = searchForm.elements.search.value.trim();
+    resetItemResults();
+    loadItems();
+  });
+
+  moreItems.addEventListener('click', () => {
+    if (nextItems) loadItems(true);
+  });
+
 
   function catalogOptions(select, rows, placeholder, selection = select.value) {
     const first = new Option('', '');
@@ -265,6 +455,9 @@
     itemRetry = undefined;
     categoryForm.reset();
     unitForm.reset();
+    searchForm.reset();
+    itemSearch = '';
+    resetItemResults();
     renderCatalogOptions('', '');
     showLabel(catalogStatus, 'catalogLoading');
     try {
@@ -275,6 +468,7 @@
       renderCatalogOptions('', '');
       catalogControls.disabled = false;
       showLabel(catalogStatus, '');
+      loadItems();
     } catch (error) {
       if (request !== workspaceRequest) return;
       if (error.message === 'catalog_access_denied') catalog.hidden = true;
@@ -323,6 +517,30 @@
     showLabel(catalogStatus, 'digitsSaved');
   });
 
+  catalogSubmit(editForm, async (organization, current) => {
+    const item = selectedItem;
+    const isActive = editForm.elements.is_active.checked;
+    const names = namesFrom(editForm);
+    await catalogFetch('items', {
+      organization, method: 'PUT', params: { item: item.id },
+      payload: { ...names, is_active: isActive, version: item.version }
+    });
+    if (!current()) return;
+    resetItemResults();
+    await loadItems();
+    if (current()) showLabel(catalogStatus, 'itemUpdated');
+  });
+
+  catalogSubmit(linkForm, async (organization, current) => {
+    const categoryIds = [...categoryLinks.querySelectorAll('input:checked')].map(input => input.value);
+    await catalogFetch('item-categories', {
+      organization, method: 'PUT', params: { item: selectedItem.id },
+      payload: { category_ids: categoryIds }
+    });
+    if (current()) showLabel(linkStatus, 'linksSaved');
+  });
+
+
   for (const [form, path, saved] of [
     [categoryForm, 'categories', 'categorySaved'], [unitForm, 'units', 'unitSaved']
   ]) {
@@ -335,6 +553,7 @@
       if (path === 'categories') catalogCategories = rows.categories;
       else catalogUnits = rows.units;
       renderCatalogOptions(path === 'categories' ? id : undefined, path === 'units' ? id : undefined);
+      if (path === 'categories' && selectedItem) loadCategoryLinks(selectedItem);
       form.reset();
       form.closest('details').open = false;
       showLabel(catalogStatus, saved);
@@ -367,6 +586,8 @@
     code.textContent = sku;
     delete catalogStatus.dataset.label;
     catalogStatus.replaceChildren(label, ' ', code);
+    resetItemResults();
+    await loadItems();
   });
 
 
