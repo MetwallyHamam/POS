@@ -35,6 +35,13 @@
         <summary data-label="catalogImport">Import items</summary>
         <form id="catalog-import" class="catalog-form">
           <p><a data-label="importTemplate" download="aeye-items.csv" href="data:text/csv;charset=utf-8,sku%2Ccategory_code%2Cunit_code%2Cname_en%2Cname_ar%2Cbarcode%0D%0A">Download CSV template</a></p>
+          <label><span data-label="importMode">Import mode</span>
+            <select name="mode">
+              <option value="create" data-label="importCreate">Create new items</option>
+              <option value="update" data-label="importUpdate">Update existing items</option>
+            </select>
+          </label>
+          <p id="catalog-import-update-hint" data-label="importUpdateHint" hidden>Updates match by item code. Supplied names replace existing names. Categories and barcodes are added.</p>
           <label><span data-label="importFile">CSV file</span> <input name="file" type="file" accept=".csv,text/csv" required></label>
           <button data-label="importPreview">Preview import</button>
           <button id="catalog-import-commit" data-label="importCommit" disabled>Import items</button>
@@ -170,6 +177,11 @@
       importCommit: "Import items",
       importReady: "Rows ready to import",
       importComplete: "Items imported",
+      importMode: "Import mode",
+      importCreate: "Create new items",
+      importUpdate: "Update existing items",
+      importUpdateHint: "Updates match by item code. Supplied names replace existing names. Categories and barcodes are added.",
+      importUpdateComplete: "Items updated",
       importIssues: "Correct these rows and preview the file again.",
       importRow: "Row",
       invalid_import: "Use the CSV template and include 1 to 200 rows.",
@@ -272,6 +284,11 @@
       importCommit: "استيراد الأصناف",
       importReady: "صفوف جاهزة للاستيراد",
       importComplete: "أصناف تم استيرادها",
+      importMode: "وضع الاستيراد",
+      importCreate: "إنشاء أصناف جديدة",
+      importUpdate: "تحديث الأصناف الحالية",
+      importUpdateHint: "تُطابق التحديثات برمز الصنف. تستبدل الأسماء المدخلة الأسماء الحالية، وتُضاف الفئات والرموز الشريطية.",
+      importUpdateComplete: "أصناف تم تحديثها",
       importIssues: "صحّح هذه الصفوف ثم عاين الملف مجددًا.",
       importRow: "صف",
       invalid_import: "استخدم نموذج CSV وأدرج من صف واحد إلى ٢٠٠ صف.",
@@ -400,15 +417,18 @@
   const importCommit = document.getElementById('catalog-import-commit');
   const importStatus = document.getElementById('catalog-import-status');
   const importErrors = document.getElementById('catalog-import-errors');
+  const importUpdateHint = document.getElementById('catalog-import-update-hint');
   let pendingImport;
 
   function resetImport() {
     pendingImport = undefined;
     importCommit.disabled = true;
     importErrors.replaceChildren();
+    importUpdateHint.hidden = importForm.elements.mode.value !== 'update';
     showLabel(importStatus, '');
   }
   importForm.elements.file.addEventListener('change', resetImport);
+  importForm.elements.mode.addEventListener('change', resetImport);
 
   function showImportCount(key, count) {
     const label = document.createElement('span');
@@ -772,22 +792,23 @@
     if (!file || file.size > 900000) throw new Error('invalid_import');
     const csv = committing ? pendingImport.csv : await file.text();
     if (!current()) return;
+    const mode = committing ? pendingImport.mode : importForm.elements.mode.value;
     const headers = committing ? { 'Idempotency-Key': pendingImport.key } : {};
     const result = await catalogFetch('item-import', {
-      organization, method: 'POST', payload: { csv, commit: committing }, headers, accepted: [422]
+      organization, method: 'POST', payload: { csv, mode, commit: committing }, headers, accepted: [422]
     });
     if (!current()) return;
     if (result.imported !== undefined) {
-      resetImport();
       importForm.reset();
-      showImportCount('importComplete', result.imported);
+      resetImport();
+      showImportCount(mode === 'update' ? 'importUpdateComplete' : 'importComplete', result.imported);
       resetItemResults();
       await loadItems();
     } else if (!result.ready) {
       resetImport();
       showImportErrors(result.errors);
     } else {
-      pendingImport = { csv, key: crypto.randomUUID() };
+      pendingImport = { csv, mode, key: crypto.randomUUID() };
       importCommit.disabled = false;
       showImportCount('importReady', result.rows);
     }

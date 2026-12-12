@@ -75,9 +75,10 @@ def import_items(handler):
     try:
         organization, = query_parameters(handler, ("organization",))
         organization = str(UUID(organization))
-        payload = json_request(handler, {"csv", "commit"}, max_size=1_200_000)
+        payload = json_request(handler, {"csv", "commit", "mode"}, max_size=1_200_000)
         commit = payload.get("commit", False)
-        if type(commit) is not bool:
+        mode = payload.get("mode", "create")
+        if type(commit) is not bool or mode not in ("create", "update"):
             raise ValueError
         request_id = str(UUID(handler.headers["Idempotency-Key"] or "")) if commit else None
         if "X-Correlation-ID" in handler.headers:
@@ -88,12 +89,14 @@ def import_items(handler):
         return
 
     row_json = json.dumps(rows, ensure_ascii=False)
-    request_hash = hashlib.sha256(row_json.encode("utf-8")).digest()
+    update = mode == "update"
+    hash_input = ("update:" + row_json) if update else row_json
+    request_hash = hashlib.sha256(hash_input.encode("utf-8")).digest()
     with database_cursor() as cursor:
         cursor.execute(
-            "EXEC catalog.ImportSessionItems ?, ?, ?, ?, ?, ?, ?",
+            "EXEC catalog.ImportSessionItems ?, ?, ?, ?, ?, ?, ?, ?",
             token_digest(token), organization, row_json, commit and not errors, request_id,
-            pyodbc.Binary(request_hash), correlation_id,
+            pyodbc.Binary(request_hash), correlation_id, update,
         )
         result = cursor.fetchone()
 
