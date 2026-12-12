@@ -3,6 +3,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AEye system</title>
+<style>
+  #catalog { max-inline-size: 40rem; border-block-start: 1px solid #bbb; margin-block: 1rem; }
+  #catalog-controls { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+  #catalog label { display: grid; gap: .25rem; max-inline-size: 28rem; }
+  #catalog input, #catalog select, #catalog button { font: inherit; padding: .25rem .45rem; }
+  #catalog summary { cursor: pointer; }
+  #catalog details, .catalog-form { margin-block: .75rem; }
+  .catalog-form > * { margin-block: .4rem; }
+</style>
 <h1>AEye system</h1>
 <button id="language" type="button" lang="ar">العربية</button>
 <p id="status" role="status">Checking application readiness…</p>
@@ -17,6 +26,43 @@
   <h2 data-label="organizations">Your organizations</h2>
   <ul id="organizations"></ul>
   <section id="organization-detail" aria-live="polite"></section>
+  <section id="catalog" hidden aria-labelledby="catalog-title">
+    <h3 id="catalog-title" data-label="catalog">Item catalog</h3>
+    <p id="catalog-status" role="status"></p>
+    <fieldset id="catalog-controls" disabled>
+      <label><span data-label="category">Category</span> <select id="catalog-category" required form="catalog-item"></select></label>
+      <form id="catalog-digits" class="catalog-form" hidden>
+        <label><span data-label="codeDigits">Item code digits</span> <input name="digits" type="number" min="1" max="18" step="1" required></label>
+        <button data-label="saveDigits">Save digits</button>
+      </form>
+      <form id="catalog-item" class="catalog-form">
+        <label><span data-label="baseUnit">Base unit</span> <select name="base_unit_id" required></select></label>
+        <label><span data-label="itemCode">Item code</span> <input name="sku" dir="ltr" maxlength="64" aria-describedby="catalog-code-hint"></label>
+        <small id="catalog-code-hint" data-label="autoCode">Leave blank to generate the code from the selected category.</small>
+        <label><span data-label="englishName">English name</span> <input name="name_en" dir="auto" maxlength="200"></label>
+        <label><span data-label="arabicName">Arabic name</span> <input name="name_ar" dir="auto" maxlength="200"></label>
+        <button data-label="createItem">Create item</button>
+      </form>
+      <details>
+        <summary data-label="addCategory">Add category</summary>
+        <form id="catalog-add-category" class="catalog-form">
+          <label><span data-label="categoryCode">Category code</span> <input name="code" dir="ltr" maxlength="64" required></label>
+          <label><span data-label="englishName">English name</span> <input name="name_en" dir="auto" maxlength="200"></label>
+          <label><span data-label="arabicName">Arabic name</span> <input name="name_ar" dir="auto" maxlength="200"></label>
+          <button data-label="addCategory">Add category</button>
+        </form>
+      </details>
+      <details>
+        <summary data-label="addUnit">Add unit</summary>
+        <form id="catalog-add-unit" class="catalog-form">
+          <label><span data-label="unitCode">Unit code</span> <input name="code" dir="ltr" maxlength="32" required></label>
+          <label><span data-label="englishName">English name</span> <input name="name_en" dir="auto" maxlength="200"></label>
+          <label><span data-label="arabicName">Arabic name</span> <input name="name_ar" dir="auto" maxlength="200"></label>
+          <button data-label="addUnit">Add unit</button>
+        </form>
+      </details>
+    </fieldset>
+  </section>
   <button id="sign-out" type="button" data-label="signOut">Sign out</button>
 </section>
 <script>
@@ -30,7 +76,39 @@
       selectOrganization: 'Select an organization.', workspaceError: 'Organization details are unavailable.',
       signingIn: 'Signing in…', invalidCredentials: 'Sign-in failed. Check your credentials or try again in a few minutes.',
       signInError: 'Sign-in is temporarily unavailable.', signedOut: 'Signed out.',
-      signOutError: 'Sign-out could not be confirmed. Try again.'
+      signOutError: 'Sign-out could not be confirmed. Try again.',
+      catalog: "Item catalog",
+      category: "Category",
+      codeDigits: "Item code digits",
+      saveDigits: "Save digits",
+      baseUnit: "Base unit",
+      itemCode: "Item code",
+      autoCode: "Leave blank to generate the code from the selected category.",
+      englishName: "English name",
+      arabicName: "Arabic name",
+      createItem: "Create item",
+      addCategory: "Add category",
+      addUnit: "Add unit",
+      categoryCode: "Category code",
+      unitCode: "Unit code",
+      pickCategory: "Select a category",
+      pickUnit: "Select a unit",
+      catalogLoading: "Loading catalog…",
+      catalogError: "Catalog could not be loaded.",
+      catalogRequestError: "Could not save. Try again.",
+      catalogDenied: "You do not have permission to make this change.",
+      catalogNameRequired: "Enter an Arabic or English name.",
+      catalogInvalid: "Check the provided values and try again.",
+      digitsSaved: "Digit setting saved.",
+      categorySaved: "Category saved.",
+      unitSaved: "Unit saved.",
+      itemSaved: "Item created",
+      duplicate_sku: "This item code is already in use.",
+      duplicate_category_code: "This category code is already in use.",
+      duplicate_unit_code: "This unit code is already in use.",
+      item_code_exhausted: "This category has used all numbers for its current width. Increase the digit setting.",
+      item_code_too_long: "The category code and suffix exceed 64 characters. Reduce the digit setting or enter an item code.",
+      invalid_item_code_digits: "The category code and suffix must fit in 64 characters.",
     },
     ar: {
       checking: 'جارٍ التحقق من جاهزية النظام…', ready: 'الخادم وقاعدة البيانات جاهزان',
@@ -41,7 +119,39 @@
       selectOrganization: 'اختر مؤسسة.', workspaceError: 'تفاصيل المؤسسة غير متاحة.',
       signingIn: 'جارٍ تسجيل الدخول…', invalidCredentials: 'تعذّر تسجيل الدخول. تحقّق من البيانات أو أعد المحاولة بعد دقائق.',
       signInError: 'تسجيل الدخول غير متاح مؤقتًا.', signedOut: 'تم تسجيل الخروج.',
-      signOutError: 'تعذّر تأكيد تسجيل الخروج. حاول مرة أخرى.'
+      signOutError: 'تعذّر تأكيد تسجيل الخروج. حاول مرة أخرى.',
+      catalog: "دليل الأصناف",
+      category: "الفئة",
+      codeDigits: "عدد خانات رمز الصنف",
+      saveDigits: "حفظ عدد الخانات",
+      baseUnit: "الوحدة الأساسية",
+      itemCode: "رمز الصنف",
+      autoCode: "اترك الحقل فارغًا لإنشاء الرمز من الفئة المختارة.",
+      englishName: "الاسم بالإنجليزية",
+      arabicName: "الاسم بالعربية",
+      createItem: "إنشاء صنف",
+      addCategory: "إضافة فئة",
+      addUnit: "إضافة وحدة",
+      categoryCode: "رمز الفئة",
+      unitCode: "رمز الوحدة",
+      pickCategory: "اختر فئة",
+      pickUnit: "اختر وحدة",
+      catalogLoading: "جارٍ تحميل دليل الأصناف…",
+      catalogError: "تعذّر تحميل دليل الأصناف.",
+      catalogRequestError: "تعذّر الحفظ. حاول مرة أخرى.",
+      catalogDenied: "ليس لديك إذن لإجراء هذا التغيير.",
+      catalogNameRequired: "أدخل الاسم بالعربية أو الإنجليزية.",
+      catalogInvalid: "تحقّق من القيم المدخلة وحاول مرة أخرى.",
+      digitsSaved: "تم حفظ عدد الخانات.",
+      categorySaved: "تم حفظ الفئة.",
+      unitSaved: "تم حفظ الوحدة.",
+      itemSaved: "تم إنشاء الصنف",
+      duplicate_sku: "رمز الصنف مستخدم بالفعل.",
+      duplicate_category_code: "رمز الفئة مستخدم بالفعل.",
+      duplicate_unit_code: "رمز الوحدة مستخدم بالفعل.",
+      item_code_exhausted: "استُخدمت كل الأرقام المتاحة لهذه الفئة. زِد عدد الخانات.",
+      item_code_too_long: "يتجاوز رمز الفئة والخانات ٦٤ حرفًا. قلّل عدد الخانات أو أدخل رمزًا للصنف.",
+      invalid_item_code_digits: "يجب ألا يتجاوز رمز الفئة مع الخانات ٦٤ حرفًا.",
     }
   };
   let locale = 'en';
@@ -59,6 +169,10 @@
     language.lang = locale === 'ar' ? 'en' : 'ar';
     language.textContent = locale === 'ar' ? 'English' : 'العربية';
     document.querySelectorAll('[data-label]').forEach(element => showLabel(element, element.dataset.label));
+    if (catalogOrganization) {
+      catalogOptions(categoryPicker, catalogCategories, 'pickCategory');
+      catalogOptions(unitPicker, catalogUnits, 'pickUnit');
+    }
   });
 
   const status = document.getElementById('status');
@@ -88,6 +202,174 @@
   let token;
   let workspaceRequest = 0;
 
+  const catalog = document.getElementById('catalog');
+  const catalogStatus = document.getElementById('catalog-status');
+  const catalogControls = document.getElementById('catalog-controls');
+  const categoryPicker = document.getElementById('catalog-category');
+  const itemForm = document.getElementById('catalog-item');
+  const digitsForm = document.getElementById('catalog-digits');
+  const categoryForm = document.getElementById('catalog-add-category');
+  const unitForm = document.getElementById('catalog-add-unit');
+  const unitPicker = itemForm.elements.base_unit_id;
+  let catalogOrganization;
+  let catalogCategories = [];
+  let catalogUnits = [];
+  let itemRetry;
+
+  function catalogOptions(select, rows, placeholder, selection = select.value) {
+    const first = new Option('', '');
+    showLabel(first, placeholder);
+    select.replaceChildren(first, ...rows.map(row => {
+      const name = locale === 'ar' ? row.name_ar || row.name_en : row.name_en || row.name_ar;
+      const option = new Option(row.code + ' · ' + name, row.id.toLowerCase());
+      option.dir = 'auto';
+      return option;
+    }));
+    select.value = selection.toLowerCase();
+    if (select.selectedIndex < 0) select.selectedIndex = 0;
+  }
+
+  function selectCategory() {
+    const category = catalogCategories.find(row => row.id.toLowerCase() === categoryPicker.value);
+    digitsForm.hidden = !category;
+    digitsForm.elements.digits.value = category?.item_code_digits ?? '';
+  }
+  categoryPicker.addEventListener('change', selectCategory);
+
+  function renderCatalogOptions(category, unit) {
+    catalogOptions(categoryPicker, catalogCategories, 'pickCategory', category);
+    catalogOptions(unitPicker, catalogUnits, 'pickUnit', unit);
+    selectCategory();
+  }
+
+  async function catalogFetch(path, { organization = catalogOrganization, method = 'GET',
+    payload, params = {}, headers = {} } = {}) {
+    const query = new URLSearchParams({ organization, ...params });
+    const response = await fetch('/api/v1/' + path + '?' + query, {
+      method,
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', ...headers },
+      body: payload === undefined ? undefined : JSON.stringify(payload)
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.code || 'catalogRequestError');
+    return result;
+  }
+
+  async function loadCatalog(organization, request) {
+    catalogOrganization = organization;
+    catalog.hidden = false;
+    catalogControls.disabled = true;
+    catalogCategories = [];
+    catalogUnits = [];
+    itemForm.reset();
+    itemRetry = undefined;
+    categoryForm.reset();
+    unitForm.reset();
+    renderCatalogOptions('', '');
+    showLabel(catalogStatus, 'catalogLoading');
+    try {
+      const [categories, units] = await Promise.all([catalogFetch('categories'), catalogFetch('units')]);
+      if (request !== workspaceRequest) return;
+      catalogCategories = categories.categories;
+      catalogUnits = units.units;
+      renderCatalogOptions('', '');
+      catalogControls.disabled = false;
+      showLabel(catalogStatus, '');
+    } catch (error) {
+      if (request !== workspaceRequest) return;
+      if (error.message === 'catalog_access_denied') catalog.hidden = true;
+      else showLabel(catalogStatus, 'catalogError');
+    }
+  }
+
+  function namesFrom(form) {
+    const names = {};
+    for (const field of ['name_en', 'name_ar']) {
+      const value = form.elements[field].value.trim();
+      if (value) names[field] = value;
+    }
+    if (!Object.keys(names).length) throw new Error('catalogNameRequired');
+    return names;
+  }
+
+  function catalogSubmit(form, save) {
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const request = workspaceRequest;
+      const organization = catalogOrganization;
+      catalogControls.disabled = true;
+      showLabel(catalogStatus, '');
+      try {
+        await save(organization, () => request === workspaceRequest);
+      } catch (error) {
+        if (request !== workspaceRequest) return;
+        const key = { catalog_access_denied: 'catalogDenied', invalid_request: 'catalogInvalid' }[error.message]
+          || error.message;
+        showLabel(catalogStatus, Object.hasOwn(copy[locale], key) ? key : 'catalogRequestError');
+      } finally {
+        if (request === workspaceRequest) catalogControls.disabled = false;
+      }
+    });
+  }
+
+  catalogSubmit(digitsForm, async (organization, current) => {
+    const category = categoryPicker.value;
+    const { digits } = await catalogFetch('category-item-code', {
+      organization, method: 'PUT', params: { category },
+      payload: { digits: Number(digitsForm.elements.digits.value) }
+    });
+    if (!current()) return;
+    catalogCategories.find(row => row.id.toLowerCase() === category).item_code_digits = digits;
+    showLabel(catalogStatus, 'digitsSaved');
+  });
+
+  for (const [form, path, saved] of [
+    [categoryForm, 'categories', 'categorySaved'], [unitForm, 'units', 'unitSaved']
+  ]) {
+    catalogSubmit(form, async (organization, current) => {
+      const payload = { code: form.elements.code.value.trim(), ...namesFrom(form) };
+      const { id } = await catalogFetch(path, { organization, method: 'POST', payload });
+      if (!current()) return;
+      const rows = await catalogFetch(path, { organization });
+      if (!current()) return;
+      if (path === 'categories') catalogCategories = rows.categories;
+      else catalogUnits = rows.units;
+      renderCatalogOptions(path === 'categories' ? id : undefined, path === 'units' ? id : undefined);
+      form.reset();
+      form.closest('details').open = false;
+      showLabel(catalogStatus, saved);
+    });
+  }
+
+  catalogSubmit(itemForm, async (organization, current) => {
+    if (!categoryPicker.value || !unitPicker.value) throw new Error('catalogInvalid');
+    const payload = {
+      category_id: categoryPicker.value,
+      base_unit_id: unitPicker.value,
+      sku: itemForm.elements.sku.value.trim(),
+      ...namesFrom(itemForm)
+    };
+    const fingerprint = JSON.stringify(payload);
+    if (itemRetry?.fingerprint !== fingerprint) itemRetry = { fingerprint, key: crypto.randomUUID() };
+    const { sku } = await catalogFetch('items', {
+      organization, method: 'POST', payload, headers: { 'Idempotency-Key': itemRetry.key }
+    });
+    if (!current()) return;
+    const category = categoryPicker.value;
+    const unit = unitPicker.value;
+    itemRetry = undefined;
+    itemForm.reset();
+    categoryPicker.value = category;
+    unitPicker.value = unit;
+    const label = document.createElement('span');
+    showLabel(label, 'itemSaved');
+    const code = document.createElement('bdi');
+    code.textContent = sku;
+    delete catalogStatus.dataset.label;
+    catalogStatus.replaceChildren(label, ' ', code);
+  });
+
+
   function labeledElement(tag, label) {
     const element = document.createElement(tag);
     element.textContent = label;
@@ -96,6 +378,7 @@
 
   async function openOrganization(organization) {
     const request = ++workspaceRequest;
+    loadCatalog(organization.id, request);
     showLabel(organizationDetail, 'loading');
     try {
       const response = await fetch('/api/workspace?organization=' + encodeURIComponent(organization.id), {
@@ -191,6 +474,8 @@
       if (!response.ok && response.status !== 401) throw new Error('Sign-out failed');
       token = undefined;
       workspaceRequest++;
+      catalogOrganization = undefined;
+      catalog.hidden = true;
       delete organizationDetail.dataset.label;
       organizationDetail.replaceChildren();
       organizations.replaceChildren();
@@ -203,5 +488,6 @@
       signOut.disabled = false;
     }
   });
+  catalog.querySelectorAll('[data-label]').forEach(element => showLabel(element, element.dataset.label));
 </script>
 </html>

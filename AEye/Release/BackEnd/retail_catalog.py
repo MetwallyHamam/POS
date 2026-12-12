@@ -36,26 +36,37 @@ def bounded_text(value, max_units):
     return value
 
 
-def item_request(handler):
+def json_request(handler, fields, max_size=8192):
     size = int(handler.headers.get("Content-Length", ""))
-    if not 1 <= size <= 8192 or handler.headers.get_content_type() != "application/json":
+    if not 1 <= size <= max_size or handler.headers.get_content_type() != "application/json":
         raise ValueError
     payload = json.loads(handler.rfile.read(size))
-    if not isinstance(payload, dict) or payload.keys() - {
-        "base_unit_id", "sku", "name_ar", "name_en", "tracking_mode",
-    }:
+    if not isinstance(payload, dict) or payload.keys() - fields:
         raise ValueError
+    return payload
 
-    unit = str(UUID(payload["base_unit_id"]))
-    sku = bounded_text(payload["sku"], 64)
-    name_ar = payload.get("name_ar")
-    name_en = payload.get("name_en")
-    name_ar = bounded_text(name_ar, 200) if name_ar is not None else None
-    name_en = bounded_text(name_en, 200) if name_en is not None else None
-    tracking = payload.get("tracking_mode", "None")
-    if not (name_ar or name_en) or tracking not in ("None", "Batch"):
+
+def catalog_names(payload):
+    names = tuple(
+        bounded_text(payload[field], 200) if payload.get(field) is not None else None
+        for field in ("name_ar", "name_en")
+    )
+    if not any(names):
         raise ValueError
-    return unit, sku, name_ar, name_en, tracking
+    return names
+
+
+def item_request(handler):
+    payload = json_request(handler, {"base_unit_id", "category_id", "sku", "name_ar", "name_en", "tracking_mode"})
+    unit = str(UUID(payload["base_unit_id"]))
+    category = str(UUID(payload["category_id"]))
+    sku = payload.get("sku")
+    sku = None if sku is None or (isinstance(sku, str) and not sku.strip()) else bounded_text(sku, 64)
+    name_ar, name_en = catalog_names(payload)
+    tracking = payload.get("tracking_mode", "None")
+    if tracking not in ("None", "Batch"):
+        raise ValueError
+    return (unit, sku, name_ar, name_en, tracking), category
 
 
 def create_item(handler):
@@ -71,24 +82,28 @@ def create_item(handler):
         request_id = str(UUID(handler.headers["Idempotency-Key"] or ""))
         if "X-Correlation-ID" in handler.headers:
             correlation_id = str(UUID(handler.headers["X-Correlation-ID"]))
-        item = item_request(handler)
+        item, category = item_request(handler)
     except (ValueError, TypeError, KeyError, AttributeError):
         catalog_error(handler, 400, "invalid_request", correlation_id)
         return
 
-    request_hash = hashlib.sha256(json.dumps(item).encode("ascii")).digest()
+    request_hash = hashlib.sha256(json.dumps((*item, category)).encode("ascii")).digest()
     with database_cursor() as cursor:
         cursor.execute(
-            "EXEC catalog.CreateSessionItem ?, ?, ?, ?, ?, ?, ?, ?, ?, ?",
+            "EXEC catalog.CreateSessionItem ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?",
             token_digest(token), organization, *item, request_id,
-            pyodbc.Binary(request_hash), correlation_id,
+            pyodbc.Binary(request_hash), correlation_id, category,
         )
         result = cursor.fetchone()
 
     if result.StatusCode == 201:
-        handler.send_json(201, {"id": str(result.ItemPublicID)})
+        handler.send_json(201, {"id": str(result.ItemPublicID), "sku": result.SKU})
     elif result.StatusCode in (400, 409):
-        field = {"invalid_base_unit": "base_unit_id", "duplicate_sku": "sku"}.get(result.ErrorCode)
+        field = {
+            "invalid_base_unit": "base_unit_id",
+            "invalid_category": "category_id",
+            "duplicate_sku": "sku",
+        }.get(result.ErrorCode)
         catalog_error(handler, result.StatusCode, result.ErrorCode, correlation_id, field)
     else:
         send_access_error(handler, result.StatusCode, correlation_id)

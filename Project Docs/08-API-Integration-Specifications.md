@@ -12,6 +12,13 @@ HTTPS JSON REST `/api/v1`; OpenAPI generated and versioned. Organization/branch 
 | GET /organizations/{id}/branches | Branch list | org.read |
 | POST /items?organization= | Create item | catalog.item.manage |
 | GET /barcodes/resolve?organization=&code= | Resolve item/unit | catalog.read |
+| GET /categories?organization= | List organization categories | catalog.read |
+| POST /categories?organization= | Create category | catalog.item.manage |
+| GET /item-categories?organization=&item= | List an item's categories | catalog.read |
+| PUT /item-categories?organization=&item= | Replace an item's category links | catalog.item.manage |
+| PUT /category-item-code?organization=&category= | Set a category's item code suffix width | catalog.item.manage |
+| GET /units?organization= | List active base units | catalog.read |
+| POST /units?organization= | Create a unit | catalog.item.manage |
 | POST /pricing/quote | Calculate price and provenance | pricing.quote |
 | POST /pricelists/{id}/publish | Publish approved version | pricing.publish |
 | GET /inventory/balances | Scoped stock | inventory.read |
@@ -34,9 +41,21 @@ HTTPS JSON REST `/api/v1`; OpenAPI generated and versioned. Organization/branch 
 
 Both routes use a local sign-in bearer token and take the organization's public UUID in the `organization` query parameter. Grant the route's permission through an organization-level role assignment. Branch and warehouse assignments do not grant organization-level catalog access.
 
-Send `POST /api/v1/items` with a UUID in the `Idempotency-Key` header and a JSON body containing `sku`, the public UUID `base_unit_id`, and at least one of `name_ar` or `name_en`. The optional `tracking_mode` is `None` (default) or `Batch`. The base unit must be active in the requested organization. The request creates the item, its base-unit conversion and an audit event together, then returns HTTP 201 with `{"id":"<item UUID>"}`. A UUID in `X-Correlation-ID` is optional. For the same user and organization, retrying the same normalized request with the same key returns the original item UUID. Reusing a key with different data or submitting a duplicate SKU returns HTTP 409.
+Send `POST /api/v1/items` with a UUID in the `Idempotency-Key` header and a JSON body containing public UUIDs `category_id` and `base_unit_id` and at least one of `name_ar` or `name_en`. The category and active base unit must belong to the requested organization. Enter `sku` to set the item code manually, or leave it blank to generate it. The optional `tracking_mode` is `None` (default) or `Batch`. The request creates the item, base-unit conversion, category link, and audit event together. HTTP 201 returns the item `id` and `sku`. A UUID in `X-Correlation-ID` is optional. Retrying the same normalized request with the same key returns the original item ID and code. Reusing a key with different data or submitting a duplicate manual SKU returns HTTP 409.
 
 Send `GET /api/v1/barcodes/resolve` with a URL-encoded `code` of up to 64 printable ASCII characters. The lookup trims surrounding whitespace and preserves case and leading zeroes. The response includes the item and unit public IDs, item SKU and names, tracking mode, barcode, decimal string conversion factor, and sell and purchase flags. Missing or inactive barcodes, items, units and item-unit mappings return HTTP 404.
+
+### Categories
+
+Category routes use the same bearer token and organization-level permissions as the item and barcode routes. Each category has a public UUID, a case-insensitive code unique within its organization, and an Arabic or English name. An item can belong to multiple categories in its organization.
+
+Send `POST /api/v1/categories?organization=<uuid>` with a JSON body containing `code` and at least one of `name_ar` or `name_en`. Creation returns HTTP 201 with the category `id`. Repeating the code with the same names returns the existing ID with HTTP 200. Using the same code with different names returns HTTP 409.
+
+Send `PUT /api/v1/item-categories?organization=<uuid>&item=<uuid>` with `{"category_ids":["<category uuid>"]}` to replace an item's complete category list. An empty array clears the links. The request accepts up to 100 IDs and rejects the entire update if a category belongs to another organization or does not exist. Use GET on the same route to read the item's assigned categories. Category creation and changes to assignments are audited.
+
+Generated codes concatenate the selected category's code and a zero-padded sequence starting at 1. Each category has its own sequence and defaults to eight suffix digits. Category responses include `item_code_digits`. Set it with `PUT /api/v1/category-item-code?organization=<uuid>&category=<uuid>` and a body such as `{"digits":7}`. The allowed range is 1 to 18, and the full item code must fit within 64 characters. A width change applies to future codes and keeps the sequence position. Manual codes keep their supplied value and generated codes skip values already in use.
+
+Send `POST /api/v1/units?organization=<uuid>` with `code` and an Arabic or English name to add a selectable base unit. GET on the same route returns active units.
 
 ## Checkout example (illustrative)
 ```json
