@@ -5,3 +5,4 @@
 
 # Local database backups and recovery rehearsal files
 /AEye/DB/Backups/
+/AEye/.pricing-deps/

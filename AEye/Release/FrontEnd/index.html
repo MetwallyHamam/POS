@@ -31,6 +31,22 @@
     <h3 id="catalog-title" data-label="catalog">Item catalog</h3>
     <p id="catalog-status" role="status"></p>
     <fieldset id="catalog-controls" disabled>
+      <details id="pricing-workbook">
+        <summary data-label="pricingWorkbook">Excel price updates</summary>
+        <form id="pricing-export" class="catalog-form">
+          <label><span data-label="pricingCurrency">Currency code</span> <input name="currency" value="EGP" dir="ltr" required pattern="[A-Za-z]{3}" maxlength="3"></label>
+          <label><span data-label="pricingItems">Item codes, one per line</span> <textarea name="items" rows="3" dir="auto"></textarea></label>
+          <label><span data-label="pricingCategories">Categories</span> <select name="categories" multiple size="4"></select></label>
+          <button data-label="pricingExport">Export Excel workbook</button>
+        </form>
+        <form id="pricing-import" class="catalog-form">
+          <label><span data-label="pricingFile">Excel workbook</span> <input name="file" type="file" accept=".xlsx" required></label>
+          <button data-label="importPreview">Preview import</button>
+          <button id="pricing-commit" type="button" data-label="pricingCommit" disabled>Apply price changes</button>
+        </form>
+        <p id="pricing-status" role="status"></p>
+        <ul id="pricing-preview"></ul>
+      </details>
       <details>
         <summary data-label="catalogImport">Import items</summary>
         <form id="catalog-import" class="catalog-form">
@@ -172,6 +188,16 @@
       itemSaved: "Item created",
       catalogImport: "Import items",
       importFile: "CSV file",
+      pricingWorkbook: "Excel price updates",
+      pricingCurrency: "Currency code",
+      pricingItems: "Item codes, one per line",
+      pricingCategories: "Categories",
+      pricingExport: "Export Excel workbook",
+      pricingFile: "Excel workbook",
+      pricingCommit: "Apply price changes",
+      pricingSaved: "Price changes saved.",
+      pricingReady: "Review the prices and effective dates below, then apply the changes.",
+      pricingError: "Check the workbook and its selection.",
       importTemplate: "Download CSV template",
       importPreview: "Preview import",
       importCommit: "Import items",
@@ -279,6 +305,16 @@
       itemSaved: "تم إنشاء الصنف",
       catalogImport: "استيراد الأصناف",
       importFile: "ملف CSV",
+      pricingWorkbook: "تحديث الأسعار باستخدام Excel",
+      pricingCurrency: "رمز العملة",
+      pricingItems: "أكواد الأصناف، كود في كل سطر",
+      pricingCategories: "التصنيفات",
+      pricingExport: "تصدير ملف Excel",
+      pricingFile: "ملف Excel",
+      pricingCommit: "تطبيق تغييرات الأسعار",
+      pricingSaved: "تم حفظ تغييرات الأسعار.",
+      pricingReady: "راجع الأسعار وتواريخ السريان أدناه، ثم طبّق التغييرات.",
+      pricingError: "تحقق من ملف Excel والاختيارات.",
       importTemplate: "تنزيل نموذج CSV",
       importPreview: "معاينة الاستيراد",
       importCommit: "استيراد الأصناف",
@@ -367,6 +403,7 @@
     if (catalogOrganization) {
       catalogOptions(categoryPicker, catalogCategories, 'pickCategory');
       catalogOptions(unitPicker, catalogUnits, 'pickUnit');
+      renderPricingCategories();
       updateCategoryLinkLabels();
       if (selectedItem) renderItemUnits();
     }
@@ -692,6 +729,7 @@
   categoryPicker.addEventListener('change', selectCategory);
 
   function renderCatalogOptions(category, unit) {
+    renderPricingCategories();
     catalogOptions(categoryPicker, catalogCategories, 'pickCategory', category);
     catalogOptions(unitPicker, catalogUnits, 'pickUnit', unit);
     selectCategory();
@@ -710,6 +748,123 @@
     return result;
   }
 
+  const priceExport = document.getElementById('pricing-export');
+  const priceImport = document.getElementById('pricing-import');
+  const priceCommit = document.getElementById('pricing-commit');
+  const priceStatus = document.getElementById('pricing-status');
+  const pricePreview = document.getElementById('pricing-preview');
+  let priceBatch;
+  let pricingRequest = 0;
+
+  function resetPricing() {
+    ++pricingRequest;
+    priceBatch = undefined;
+    priceCommit.disabled = true;
+    pricePreview.replaceChildren();
+    showLabel(priceStatus, '');
+  }
+
+  function renderPricingCategories() {
+    const picker = priceExport.elements.categories;
+    const selected = new Set(Array.from(picker.selectedOptions, option => option.value));
+    picker.replaceChildren(...catalogCategories.map(category => {
+      const name = locale === 'ar' ? category.name_ar || category.name_en : category.name_en || category.name_ar;
+      return new Option([category.code, name].filter(Boolean).join(' · '), category.code, false,
+        selected.has(category.code));
+    }));
+  }
+
+  priceImport.addEventListener('change', resetPricing);
+  priceExport.elements.currency.addEventListener('input', resetPricing);
+  priceExport.addEventListener('submit', async event => {
+    event.preventDefault();
+    resetPricing();
+    const request = pricingRequest;
+    const payload = {
+      action: 'export',
+      currency: priceExport.elements.currency.value,
+      items: priceExport.elements.items.value.split(/\r?\n/).map(code => code.trim()).filter(Boolean),
+      categories: Array.from(priceExport.elements.categories.selectedOptions, option => option.value)
+    };
+    try {
+      const result = await catalogFetch('price-workbook', { method: 'POST', payload });
+      if (request !== pricingRequest) return;
+      const file = new Blob([Uint8Array.from(atob(result.workbook), letter => letter.charCodeAt(0))],
+        { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(file);
+      link.download = 'aeye-prices.xlsx';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    } catch {
+      if (request === pricingRequest) showLabel(priceStatus, 'pricingError');
+    }
+  });
+
+  async function sendPriceBatch(payload, request, key) {
+    const result = await catalogFetch('price-workbook', {
+      method: 'POST', payload, accepted: [400, 422],
+      headers: key ? { 'Idempotency-Key': key } : {}
+    });
+    if (request !== pricingRequest) return;
+    pricePreview.replaceChildren();
+    for (const row of result.rows || []) {
+      const line = document.createElement('li');
+      line.dir = 'auto';
+      line.textContent = row.error
+        ? [row.row, row.sku, row.unit_code, row.error].join(' · ')
+        : [row.sku, row.unit_code, [row.old_price ?? '—', row.new_price].join(' → '), row.starts_at].join(' · ');
+      pricePreview.append(line);
+    }
+    if (result.ready) showLabel(priceStatus, key ? 'pricingSaved' : 'pricingReady');
+    else {
+      showLabel(priceStatus, 'pricingError');
+      if (result.detail) {
+        const detail = document.createElement('li');
+        detail.textContent = result.detail;
+        pricePreview.append(detail);
+      }
+    }
+    return result.ready;
+  }
+
+  priceImport.addEventListener('submit', async event => {
+    event.preventDefault();
+    resetPricing();
+    const request = pricingRequest;
+    try {
+      const file = priceImport.elements.file.files[0];
+      if (file.size > 2_000_000) throw new Error();
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (request !== pricingRequest) return;
+      const payload = {
+        action: 'preview', currency: priceExport.elements.currency.value,
+        workbook: btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''))
+      };
+      if (await sendPriceBatch(payload, request) && request === pricingRequest) {
+        priceBatch = { payload: { ...payload, action: 'commit' }, key: crypto.randomUUID() };
+        priceCommit.disabled = false;
+      }
+    } catch {
+      if (request === pricingRequest) showLabel(priceStatus, 'pricingError');
+    }
+  });
+
+  priceCommit.addEventListener('click', async () => {
+    if (!priceBatch) return;
+    const request = pricingRequest;
+    priceCommit.disabled = true;
+    try {
+      await sendPriceBatch(priceBatch.payload, request, priceBatch.key);
+      if (request === pricingRequest) priceBatch = undefined;
+    } catch {
+      if (request === pricingRequest) {
+        showLabel(priceStatus, 'pricingError');
+        priceCommit.disabled = false;
+      }
+    }
+  });
+
   async function loadCatalog(organization, request) {
     catalogOrganization = organization;
     catalog.hidden = false;
@@ -719,6 +874,10 @@
     itemForm.reset();
     importForm.reset();
     resetImport();
+    priceExport.reset();
+    priceExport.elements.categories.replaceChildren();
+    priceImport.reset();
+    resetPricing();
     itemRetry = undefined;
     categoryForm.reset();
     unitForm.reset();

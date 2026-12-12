@@ -80,3 +80,9 @@ The development PC successfully restored a rehearsal backup to an isolated datab
 Run `pwsh -File .\AEye\Install-LocalIis.ps1 -SiteName AEye-Local -Port 8183` in an elevated PowerShell session. The installer creates a loopback site and a dedicated application pool. It maps the existing `Release/FrontEnd` directory to the site root and `Release/BackEnd` to `/api`. Verify the Python executable and script path in the backend web.config when moving the release to another machine. Provision the pool's Windows login and database user, then add that user to `AEyeWebRuntime`.
 
 The rehearsal used a fresh IIS site, application pool and SQL identity on this PC. The frontend loaded, the backend reached SQL Server, and requests for Python source returned HTTP 404. The rehearsal resources were removed and the original Stage 0 site still passes readiness.
+
+For Excel pricing, install the dependencies listed in `AEye/Release/BackEnd/requirements-pricing.txt` using the IIS Python version. The local IIS configuration reads them from `AEye/.pricing-deps` via `PYTHONPATH`. For this workspace, run the following from the repository root before enabling the pricing routes.
+
+```powershell
+& 'C:/Program Files/Python311/python.exe' -m pip install --target AEye/.pricing-deps -r AEye/Release/BackEnd/requirements-pricing.txt
+```

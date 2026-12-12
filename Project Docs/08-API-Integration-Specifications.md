@@ -27,6 +27,7 @@ HTTPS JSON REST `/api/v1`; OpenAPI generated and versioned. Organization/branch 
 | GET /units?organization= | List active base units | catalog.read |
 | POST /units?organization= | Create a unit | catalog.item.manage |
 | POST /pricing/quote | Calculate price and provenance | pricing.quote |
+| POST /price-workbook?organization= | Export Excel prices, preview or commit updates, and look up an active retail price | catalog.item.manage |
 | POST /pricelists/{id}/publish | Publish approved version | pricing.publish |
 | GET /inventory/balances | Scoped stock | inventory.read |
 | POST /purchase-orders | Purchase order | procurement.order.manage |
@@ -61,6 +62,12 @@ Use `POST /api/v1/item-import?organization=<uuid>` with `{"csv":"<UTF-8 CSV text
 Send the same CSV with `commit:true` and a UUID `Idempotency-Key` to create the whole batch in one transaction. The import accepts explicit new SKUs. Existing SKUs and duplicate active barcodes are reported as conflicts, and any invalid row prevents the batch from saving. HTTP 201 returns the number imported. Each created item has an audit event linked to the import correlation ID.
 
 Set `mode:"update"` on preview and commit to match existing items by case-insensitive SKU within the organization. Each row must specify the item's current base unit. Supplied names replace the corresponding names and blank names preserve the stored values. The specified category and optional base-unit barcode are added while preserving existing assignments. Missing SKUs, base-unit changes, and barcodes already assigned to another item or unit produce row errors. All rows must pass before any updates are applied. The response uses the same `imported` count for updated rows.
+
+### Retail price workbooks
+
+Send `POST /api/v1/price-workbook?organization=<uuid>` with a bearer token and a three-letter `currency`. Use `action: "export"` with `items` (SKU array), `categories` (category code array), or both. The response contains a base64-encoded `workbook` in XLSX format with up to 1,000 sellable item-unit rows.
+
+Send the edited workbook as base64 in `workbook` with `action: "preview"` to see affected rows, amounts, start dates and validation errors. Resubmit with `action: "commit"` and a UUID `Idempotency-Key` to apply the workbook atomically. A stale price reference requires a fresh export. Use `action: "quote"` with `sku` and `unit_code` to retrieve the currently effective unit price, price ID and validity dates.
 
 Use `GET /api/v1/items?organization=<uuid>` to list active and inactive catalog items. The optional `search` parameter matches a literal substring in the item code or either name. The response contains up to 50 `items` and a `next` cursor for the next page. Send that cursor as `after` with the same search. Each item includes its `version` for editing.
 
