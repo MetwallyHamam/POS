@@ -32,6 +32,17 @@
     <p id="catalog-status" role="status"></p>
     <fieldset id="catalog-controls" disabled>
       <details>
+        <summary data-label="catalogImport">Import items</summary>
+        <form id="catalog-import" class="catalog-form">
+          <p><a data-label="importTemplate" download="aeye-items.csv" href="data:text/csv;charset=utf-8,sku%2Ccategory_code%2Cunit_code%2Cname_en%2Cname_ar%2Cbarcode%0D%0A">Download CSV template</a></p>
+          <label><span data-label="importFile">CSV file</span> <input name="file" type="file" accept=".csv,text/csv" required></label>
+          <button data-label="importPreview">Preview import</button>
+          <button id="catalog-import-commit" data-label="importCommit" disabled>Import items</button>
+          <p id="catalog-import-status" role="status"></p>
+          <ul id="catalog-import-errors"></ul>
+        </form>
+      </details>
+      <details>
         <summary data-label="existingItems">Existing items</summary>
         <form id="catalog-search">
           <label><span data-label="itemSearch">Item code or name</span> <input name="search" maxlength="200" dir="auto"></label>
@@ -54,6 +65,29 @@
           </fieldset>
           <p id="catalog-link-status" role="status"></p>
           <button data-label="saveCategories">Save categories</button>
+        </form>
+        <form id="catalog-item-units" class="catalog-form" hidden>
+          <fieldset>
+            <legend data-label="itemUnits">Item units</legend>
+            <ul id="catalog-item-unit-results"></ul>
+            <p id="catalog-item-unit-status" role="status"></p>
+            <label><span data-label="alternateUnit">Alternate unit</span> <select name="unit_id" required></select></label>
+            <label><span data-label="factorToBase">Base units per alternate unit</span> <input name="factor" inputmode="decimal" dir="ltr" required maxlength="20"></label>
+            <label><span data-label="canSell">Can sell</span> <input name="can_sell" type="checkbox" checked></label>
+            <label><span data-label="canPurchase">Can purchase</span> <input name="can_purchase" type="checkbox" checked></label>
+            <label><span data-label="activeUnit">Active unit</span> <input name="is_active" type="checkbox" checked></label>
+            <button data-label="saveItemUnit">Save unit conversion</button>
+          </fieldset>
+        </form>
+        <form id="catalog-barcodes" class="catalog-form" hidden>
+          <fieldset>
+            <legend data-label="itemBarcodes">Item barcodes</legend>
+            <ul id="catalog-barcode-results"></ul>
+            <p id="catalog-barcode-status" role="status"></p>
+            <label><span data-label="barcodeUnit">Barcode unit</span> <select name="unit_id" required></select></label>
+            <label><span data-label="barcodeCode">Barcode</span> <input name="code" dir="ltr" required maxlength="64"></label>
+            <button data-label="addBarcode">Add barcode</button>
+          </fieldset>
         </form>
       </details>
       <label><span data-label="category">Category</span> <select id="catalog-category" required form="catalog-item"></select></label>
@@ -129,6 +163,24 @@
       categorySaved: "Category saved.",
       unitSaved: "Unit saved.",
       itemSaved: "Item created",
+      catalogImport: "Import items",
+      importFile: "CSV file",
+      importTemplate: "Download CSV template",
+      importPreview: "Preview import",
+      importCommit: "Import items",
+      importReady: "Rows ready to import",
+      importComplete: "Items imported",
+      importIssues: "Correct these rows and preview the file again.",
+      importRow: "Row",
+      invalid_import: "Use the CSV template and include 1 to 200 rows.",
+      invalid_column_count: "Wrong number of columns.",
+      invalid_field: "Missing or invalid value.",
+      name_required: "Enter an Arabic or English name.",
+      duplicate_sku_in_file: "This item code appears more than once in the file.",
+      duplicate_barcode_in_file: "This barcode appears more than once in the file.",
+      invalid_category: "Choose a category code in this organization.",
+      invalid_base_unit: "Choose an active unit code in this organization.",
+      import_conflict: "The catalog changed. Preview the file again.",
       existingItems: "Existing items",
       itemSearch: "Item code or name",
       searchItems: "Search",
@@ -144,6 +196,30 @@
       linksLoading: "Loading assigned categories…",
       linksError: "Assigned categories could not be loaded. Reopen the item to try again.",
       linksSaved: "Categories saved.",
+      itemBarcodes: "Item barcodes",
+      barcodeCode: "Barcode",
+      itemUnits: "Item units",
+      alternateUnit: "Alternate unit",
+      factorToBase: "Base units per alternate unit",
+      canSell: "Can sell",
+      canPurchase: "Can purchase",
+      activeUnit: "Active unit",
+      saveItemUnit: "Save unit conversion",
+      itemUnitsLoading: "Loading item units…",
+      itemUnitsError: "Item units could not be loaded.",
+      itemUnitSaved: "Unit conversion saved.",
+      barcodeUnit: "Barcode unit",
+      invalid_item_unit: "Choose an available unit and a positive conversion factor.",
+      base_unit_locked: "The base unit conversion is fixed at 1.",
+      addBarcode: "Add barcode",
+      removeBarcode: "Remove",
+      noBarcodes: "No active barcodes.",
+      barcodesLoading: "Loading barcodes…",
+      barcodesError: "Barcodes could not be loaded. Reopen the item to try again.",
+      barcodeSaved: "Barcode saved.",
+      barcodeRemoved: "Barcode removed.",
+      barcode_in_use: "This barcode is already assigned to another item or unit.",
+      barcode_unit_inactive: "Select an active unit on an active item.",
       item_changed: "This item changed. Search again and reopen it before editing.",
       item_not_found: "This item is unavailable.",
       duplicate_sku: "This item code is already in use.",
@@ -189,6 +265,24 @@
       categorySaved: "تم حفظ الفئة.",
       unitSaved: "تم حفظ الوحدة.",
       itemSaved: "تم إنشاء الصنف",
+      catalogImport: "استيراد الأصناف",
+      importFile: "ملف CSV",
+      importTemplate: "تنزيل نموذج CSV",
+      importPreview: "معاينة الاستيراد",
+      importCommit: "استيراد الأصناف",
+      importReady: "صفوف جاهزة للاستيراد",
+      importComplete: "أصناف تم استيرادها",
+      importIssues: "صحّح هذه الصفوف ثم عاين الملف مجددًا.",
+      importRow: "صف",
+      invalid_import: "استخدم نموذج CSV وأدرج من صف واحد إلى ٢٠٠ صف.",
+      invalid_column_count: "عدد الأعمدة غير صحيح.",
+      invalid_field: "القيمة مفقودة أو غير صالحة.",
+      name_required: "أدخل الاسم بالعربية أو الإنجليزية.",
+      duplicate_sku_in_file: "رمز الصنف مكرّر في الملف.",
+      duplicate_barcode_in_file: "الرمز الشريطي مكرّر في الملف.",
+      invalid_category: "اختر رمز فئة في هذه المؤسسة.",
+      invalid_base_unit: "اختر رمز وحدة نشطة في هذه المؤسسة.",
+      import_conflict: "تغيّر الدليل. عاين الملف مجددًا.",
       existingItems: "الأصناف الحالية",
       itemSearch: "رمز الصنف أو اسمه",
       searchItems: "بحث",
@@ -204,6 +298,30 @@
       linksLoading: "جارٍ تحميل الفئات المرتبطة…",
       linksError: "تعذّر تحميل الفئات المرتبطة. افتح الصنف مرة أخرى للمحاولة.",
       linksSaved: "تم حفظ الفئات.",
+      itemBarcodes: "الرموز الشريطية للصنف",
+      barcodeCode: "الرمز الشريطي",
+      itemUnits: "وحدات الصنف",
+      alternateUnit: "وحدة بديلة",
+      factorToBase: "عدد الوحدات الأساسية في الوحدة البديلة",
+      canSell: "متاحة للبيع",
+      canPurchase: "متاحة للشراء",
+      activeUnit: "وحدة نشطة",
+      saveItemUnit: "حفظ تحويل الوحدة",
+      itemUnitsLoading: "جارٍ تحميل وحدات الصنف…",
+      itemUnitsError: "تعذّر تحميل وحدات الصنف.",
+      itemUnitSaved: "تم حفظ تحويل الوحدة.",
+      barcodeUnit: "وحدة الرمز الشريطي",
+      invalid_item_unit: "اختر وحدة متاحة ومعامل تحويل موجبًا.",
+      base_unit_locked: "معامل تحويل الوحدة الأساسية ثابت ويساوي ١.",
+      addBarcode: "إضافة رمز شريطي",
+      removeBarcode: "إزالة",
+      noBarcodes: "لا توجد رموز شريطية نشطة.",
+      barcodesLoading: "جارٍ تحميل الرموز الشريطية…",
+      barcodesError: "تعذّر تحميل الرموز الشريطية. افتح الصنف مجددًا للمحاولة.",
+      barcodeSaved: "تم حفظ الرمز الشريطي.",
+      barcodeRemoved: "تمت إزالة الرمز الشريطي.",
+      barcode_in_use: "هذا الرمز الشريطي مرتبط بصنف أو وحدة أخرى.",
+      barcode_unit_inactive: "اختر وحدة نشطة لصنف نشط.",
       item_changed: "تغيّر هذا الصنف. أعد البحث وافتحه قبل التعديل.",
       item_not_found: "هذا الصنف غير متاح.",
       duplicate_sku: "رمز الصنف مستخدم بالفعل.",
@@ -233,6 +351,7 @@
       catalogOptions(categoryPicker, catalogCategories, 'pickCategory');
       catalogOptions(unitPicker, catalogUnits, 'pickUnit');
       updateCategoryLinkLabels();
+      if (selectedItem) renderItemUnits();
     }
   });
 
@@ -277,6 +396,41 @@
   let catalogUnits = [];
   let itemRetry;
 
+  const importForm = document.getElementById('catalog-import');
+  const importCommit = document.getElementById('catalog-import-commit');
+  const importStatus = document.getElementById('catalog-import-status');
+  const importErrors = document.getElementById('catalog-import-errors');
+  let pendingImport;
+
+  function resetImport() {
+    pendingImport = undefined;
+    importCommit.disabled = true;
+    importErrors.replaceChildren();
+    showLabel(importStatus, '');
+  }
+  importForm.elements.file.addEventListener('change', resetImport);
+
+  function showImportCount(key, count) {
+    const label = document.createElement('span');
+    showLabel(label, key);
+    delete importStatus.dataset.label;
+    importStatus.replaceChildren(label, ' ', document.createTextNode(count));
+  }
+
+  function showImportErrors(errors) {
+    showLabel(importStatus, 'importIssues');
+    importErrors.replaceChildren(...errors.map(error => {
+      const row = document.createElement('li');
+      const label = document.createElement('span');
+      const message = document.createElement('span');
+      showLabel(label, 'importRow');
+      showLabel(message, Object.hasOwn(copy[locale], error.code) ? error.code : 'invalid_field');
+      row.append(label, ' ', String(error.row), ' · ', labeledElement('bdi', error.field), ' ', message);
+      return row;
+    }));
+  }
+
+
   const searchForm = document.getElementById('catalog-search');
   const itemResults = document.getElementById('catalog-item-results');
   const itemListStatus = document.getElementById('catalog-list-status');
@@ -286,11 +440,91 @@
   const linkForm = document.getElementById('catalog-edit-categories');
   const categoryLinks = document.getElementById('catalog-category-links');
   const linkStatus = document.getElementById('catalog-link-status');
+  const barcodeForm = document.getElementById('catalog-barcodes');
+  const barcodeResults = document.getElementById('catalog-barcode-results');
+  const barcodeStatus = document.getElementById('catalog-barcode-status');
   let selectedItem;
   let itemSearch = '';
   let nextItems;
   let itemListRequest = 0;
   let categoryLinkRequest = 0;
+  let barcodeRequest = 0;
+
+  const itemUnitForm = document.getElementById('catalog-item-units');
+  const itemUnitResults = document.getElementById('catalog-item-unit-results');
+  const itemUnitStatus = document.getElementById('catalog-item-unit-status');
+  let itemUnitRequest = 0;
+  let itemUnits = [];
+
+  function fillItemUnit() {
+    const fields = itemUnitForm.elements;
+    const unit = itemUnits.find(row => row.id.toLowerCase() === fields.unit_id.value);
+    fields.factor.value = unit?.factor_to_base ?? '';
+    for (const field of ['can_sell', 'can_purchase', 'is_active']) {
+      fields[field].checked = unit?.[field] ?? true;
+    }
+  }
+
+  function renderItemUnits() {
+    const base = selectedItem.base_unit_id.toLowerCase();
+    const alternate = catalogUnits.filter(unit => unit.id.toLowerCase() !== base);
+    catalogOptions(itemUnitForm.elements.unit_id, alternate, 'pickUnit');
+    const barcodeUnit = barcodeForm.elements.unit_id;
+    const active = itemUnits.filter(unit => unit.is_active && unit.unit_is_active);
+    const selected = active.some(unit => unit.id.toLowerCase() === barcodeUnit.value) ? barcodeUnit.value : base;
+    catalogOptions(barcodeUnit, active, 'pickUnit', selected);
+    itemUnitResults.replaceChildren(...itemUnits.map(unit => {
+      const entry = document.createElement('li');
+      entry.append(labeledElement('bdi', unit.code), ' × ', labeledElement('bdi', unit.factor_to_base));
+      return entry;
+    }));
+  }
+
+  async function loadItemUnits(item, successLabel) {
+    const workspace = workspaceRequest;
+    const request = ++itemUnitRequest;
+    itemUnitForm.hidden = false;
+    const controls = itemUnitForm.querySelector('fieldset');
+    controls.disabled = true;
+    showLabel(itemUnitStatus, 'itemUnitsLoading');
+    try {
+      const result = await catalogFetch('item-units', { params: { item: item.id } });
+      if (workspace !== workspaceRequest || request !== itemUnitRequest) return;
+      itemUnits = result.units;
+      renderItemUnits();
+      fillItemUnit();
+      controls.disabled = false;
+      showLabel(itemUnitStatus, successLabel || '');
+    } catch {
+      if (workspace === workspaceRequest && request === itemUnitRequest) showLabel(itemUnitStatus, 'itemUnitsError');
+    }
+  }
+  itemUnitForm.elements.unit_id.addEventListener('change', fillItemUnit);
+
+  async function loadBarcodes(item, successLabel) {
+    const workspace = workspaceRequest;
+    const request = ++barcodeRequest;
+    barcodeForm.hidden = false;
+    barcodeResults.replaceChildren();
+    showLabel(barcodeStatus, 'barcodesLoading');
+    try {
+      const { barcodes } = await catalogFetch('item-barcodes', { params: { item: item.id } });
+      if (workspace !== workspaceRequest || request !== barcodeRequest) return;
+      barcodeResults.replaceChildren(...barcodes.map(barcode => {
+        const row = document.createElement('li');
+        const remove = document.createElement('button');
+        remove.type = 'submit';
+        remove.formNoValidate = true;
+        remove.dataset.barcode = barcode.code;
+        showLabel(remove, 'removeBarcode');
+        row.append(labeledElement('bdi', barcode.code), ' · ', labeledElement('bdi', barcode.unit_code), ' ', remove);
+        return row;
+      }));
+      showLabel(barcodeStatus, successLabel || (barcodes.length ? '' : 'noBarcodes'));
+    } catch {
+      if (workspace === workspaceRequest && request === barcodeRequest) showLabel(barcodeStatus, 'barcodesError');
+    }
+  }
 
   function updateCategoryLinkLabels() {
     for (const label of categoryLinks.querySelectorAll('[data-category-id]')) {
@@ -344,15 +578,26 @@
     editForm.elements.is_active.checked = item.is_active;
     editForm.hidden = false;
     loadCategoryLinks(item);
+    barcodeForm.reset();
+    itemUnitForm.reset();
+    itemUnits = [];
+    renderItemUnits();
+    loadItemUnits(item);
+    loadBarcodes(item);
   }
 
   function resetItemResults() {
     itemListRequest++;
     categoryLinkRequest++;
+    barcodeRequest++;
+    itemUnitRequest++;
     nextItems = undefined;
     itemResults.replaceChildren();
     editForm.hidden = true;
     linkForm.hidden = true;
+    barcodeForm.hidden = true;
+    itemUnitForm.hidden = true;
+    barcodeResults.replaceChildren();
     categoryLinks.replaceChildren();
     selectedItem = undefined;
     moreItems.hidden = true;
@@ -433,7 +678,7 @@
   }
 
   async function catalogFetch(path, { organization = catalogOrganization, method = 'GET',
-    payload, params = {}, headers = {} } = {}) {
+    payload, params = {}, headers = {}, accepted = [] } = {}) {
     const query = new URLSearchParams({ organization, ...params });
     const response = await fetch('/api/v1/' + path + '?' + query, {
       method,
@@ -441,7 +686,7 @@
       body: payload === undefined ? undefined : JSON.stringify(payload)
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.code || 'catalogRequestError');
+    if (!response.ok && !accepted.includes(response.status)) throw new Error(result.code || 'catalogRequestError');
     return result;
   }
 
@@ -452,6 +697,8 @@
     catalogCategories = [];
     catalogUnits = [];
     itemForm.reset();
+    importForm.reset();
+    resetImport();
     itemRetry = undefined;
     categoryForm.reset();
     unitForm.reset();
@@ -494,7 +741,7 @@
       catalogControls.disabled = true;
       showLabel(catalogStatus, '');
       try {
-        await save(organization, () => request === workspaceRequest);
+        await save(organization, () => request === workspaceRequest, event.submitter);
       } catch (error) {
         if (request !== workspaceRequest) return;
         const key = { catalog_access_denied: 'catalogDenied', invalid_request: 'catalogInvalid' }[error.message]
@@ -515,6 +762,35 @@
     if (!current()) return;
     catalogCategories.find(row => row.id.toLowerCase() === category).item_code_digits = digits;
     showLabel(catalogStatus, 'digitsSaved');
+  });
+
+  catalogSubmit(importForm, async (organization, current, submitter) => {
+    const committing = submitter === importCommit;
+    if (committing && !pendingImport) return;
+    if (!committing) resetImport();
+    const file = importForm.elements.file.files[0];
+    if (!file || file.size > 900000) throw new Error('invalid_import');
+    const csv = committing ? pendingImport.csv : await file.text();
+    if (!current()) return;
+    const headers = committing ? { 'Idempotency-Key': pendingImport.key } : {};
+    const result = await catalogFetch('item-import', {
+      organization, method: 'POST', payload: { csv, commit: committing }, headers, accepted: [422]
+    });
+    if (!current()) return;
+    if (result.imported !== undefined) {
+      resetImport();
+      importForm.reset();
+      showImportCount('importComplete', result.imported);
+      resetItemResults();
+      await loadItems();
+    } else if (!result.ready) {
+      resetImport();
+      showImportErrors(result.errors);
+    } else {
+      pendingImport = { csv, key: crypto.randomUUID() };
+      importCommit.disabled = false;
+      showImportCount('importReady', result.rows);
+    }
   });
 
   catalogSubmit(editForm, async (organization, current) => {
@@ -540,6 +816,32 @@
     if (current()) showLabel(linkStatus, 'linksSaved');
   });
 
+  catalogSubmit(barcodeForm, async (organization, current, submitter) => {
+    const item = selectedItem;
+    const removedCode = submitter?.dataset.barcode;
+    const code = removedCode ?? barcodeForm.elements.code.value.trim();
+    const payload = { code, is_active: removedCode === undefined };
+    if (payload.is_active) payload.unit_id = barcodeForm.elements.unit_id.value;
+    await catalogFetch('item-barcodes', {
+      organization, method: 'PUT', params: { item: item.id },
+      payload
+    });
+    if (!current()) return;
+    if (removedCode === undefined) barcodeForm.elements.code.value = '';
+    await loadBarcodes(item, removedCode === undefined ? 'barcodeSaved' : 'barcodeRemoved');
+  });
+
+  catalogSubmit(itemUnitForm, async (organization, current) => {
+    const item = selectedItem;
+    const fields = itemUnitForm.elements;
+    await catalogFetch('item-units', {
+      organization, method: 'PUT', params: { item: item.id },
+      payload: { unit_id: fields.unit_id.value, factor_to_base: fields.factor.value.trim(),
+        can_sell: fields.can_sell.checked, can_purchase: fields.can_purchase.checked, is_active: fields.is_active.checked }
+    });
+    if (current()) await loadItemUnits(item, 'itemUnitSaved');
+  });
+
 
   for (const [form, path, saved] of [
     [categoryForm, 'categories', 'categorySaved'], [unitForm, 'units', 'unitSaved']
@@ -554,6 +856,7 @@
       else catalogUnits = rows.units;
       renderCatalogOptions(path === 'categories' ? id : undefined, path === 'units' ? id : undefined);
       if (path === 'categories' && selectedItem) loadCategoryLinks(selectedItem);
+      if (path === 'units' && selectedItem) renderItemUnits();
       form.reset();
       form.closest('details').open = false;
       showLabel(catalogStatus, saved);

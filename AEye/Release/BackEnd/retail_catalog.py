@@ -181,6 +181,95 @@ def update_item(handler):
         send_access_error(handler, result.StatusCode, correlation_id)
 
 
+def barcode_text(value):
+    code = bounded_text(value, 64)
+    if any(not 32 <= ord(character) <= 126 for character in code):
+        raise ValueError
+    return code
+
+
+def item_barcodes(handler):
+    correlation_id = str(uuid4())
+    token = request_token(handler.headers)
+    if not token:
+        catalog_error(handler, 401, "authentication_required", correlation_id)
+        return
+
+    writing = handler.command == "PUT"
+    try:
+        organization, item = [str(UUID(value)) for value in query_parameters(handler, ("organization", "item"))]
+        parameters = [token_digest(token), organization, item]
+        if writing:
+            payload = json_request(handler, {"code", "is_active", "unit_id"})
+            active = payload["is_active"]
+            if not isinstance(active, bool):
+                raise ValueError
+            if "X-Correlation-ID" in handler.headers:
+                correlation_id = str(UUID(handler.headers["X-Correlation-ID"]))
+            unit = str(UUID(payload["unit_id"])) if "unit_id" in payload else None
+            parameters.extend((barcode_text(payload["code"]), active, correlation_id, unit))
+    except (ValueError, TypeError, KeyError, AttributeError):
+        catalog_error(handler, 400, "invalid_request", correlation_id)
+        return
+
+    with database_cursor() as cursor:
+        statement = "EXEC catalog.SessionItemBarcodes ?, ?, ?, ?, ?, ?, ?" if writing else "EXEC catalog.SessionItemBarcodes ?, ?, ?"
+        cursor.execute(statement, *parameters)
+        result = cursor.fetchone()
+
+    status = result.StatusCode
+    if status == 200:
+        response = {"status": "updated"} if writing else {"barcodes": json.loads(result.Barcodes or "[]")}
+        handler.send_json(status, response)
+    elif status in (401, 403):
+        send_access_error(handler, status, correlation_id)
+    else:
+        code = {404: "item_not_found", 409: "barcode_in_use", 422: "barcode_unit_inactive"}[status]
+        catalog_error(handler, status, code, correlation_id)
+
+
+def item_units(handler):
+    correlation_id = str(uuid4())
+    token = request_token(handler.headers)
+    if not token:
+        catalog_error(handler, 401, "authentication_required", correlation_id)
+        return
+
+    writing = handler.command == "PUT"
+    try:
+        organization, item = [str(UUID(value)) for value in query_parameters(handler, ("organization", "item"))]
+        parameters = [token_digest(token), organization, item]
+        if writing:
+            payload = json_request(handler, {"unit_id", "factor_to_base", "can_sell", "can_purchase", "is_active"})
+            unit = str(UUID(payload["unit_id"]))
+            factor = payload["factor_to_base"]
+            flags = [payload[field] for field in ("can_sell", "can_purchase", "is_active")]
+            if (not isinstance(factor, str) or not re.fullmatch(r"[0-9]{1,13}(?:\.[0-9]{1,6})?", factor)
+                    or not factor.strip("0.") or any(not isinstance(flag, bool) for flag in flags)):
+                raise ValueError
+            if "X-Correlation-ID" in handler.headers:
+                correlation_id = str(UUID(handler.headers["X-Correlation-ID"]))
+            parameters.extend((unit, factor, *flags, correlation_id))
+    except (ValueError, TypeError, KeyError, AttributeError):
+        catalog_error(handler, 400, "invalid_request", correlation_id)
+        return
+
+    with database_cursor() as cursor:
+        statement = "EXEC catalog.SessionItemUnits ?, ?, ?, ?, ?, ?, ?, ?, ?" if writing else "EXEC catalog.SessionItemUnits ?, ?, ?"
+        cursor.execute(statement, *parameters)
+        result = cursor.fetchone()
+
+    status = result.StatusCode
+    if status == 200:
+        response = {"status": "updated"} if writing else {"units": json.loads(result.Units or "[]")}
+        handler.send_json(status, response)
+    elif status in (401, 403):
+        send_access_error(handler, status, correlation_id)
+    else:
+        code = {400: "invalid_item_unit", 404: "item_not_found", 409: "base_unit_locked"}[status]
+        catalog_error(handler, status, code, correlation_id)
+
+
 def resolve_barcode(handler):
     correlation_id = str(uuid4())
     token = request_token(handler.headers)
@@ -191,9 +280,7 @@ def resolve_barcode(handler):
     try:
         organization, code = query_parameters(handler, ("organization", "code"))
         organization = str(UUID(organization))
-        code = bounded_text(code, 64)
-        if any(not 32 <= ord(character) <= 126 for character in code):
-            raise ValueError
+        code = barcode_text(code)
     except ValueError:
         catalog_error(handler, 400, "invalid_request", correlation_id)
         return

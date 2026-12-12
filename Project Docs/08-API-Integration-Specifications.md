@@ -14,6 +14,11 @@ HTTPS JSON REST `/api/v1`; OpenAPI generated and versioned. Organization/branch 
 | GET /items?organization= | Search or list items | catalog.read |
 | PUT /items?organization=&item= | Update item names and active status | catalog.item.manage |
 | GET /barcodes/resolve?organization=&code= | Resolve item/unit | catalog.read |
+| GET /item-barcodes?organization=&item= | List an item's active barcodes | catalog.read |
+| PUT /item-barcodes?organization=&item= | Assign or remove a barcode | catalog.item.manage |
+| GET /item-units?organization=&item= | List an item's unit conversions | catalog.read |
+| PUT /item-units?organization=&item= | Set an alternate-unit conversion | catalog.item.manage |
+| POST /item-import?organization= | Preview or commit a CSV item import | catalog.item.manage |
 | GET /categories?organization= | List organization categories | catalog.read |
 | POST /categories?organization= | Create category | catalog.item.manage |
 | GET /item-categories?organization=&item= | List an item's categories | catalog.read |
@@ -46,6 +51,14 @@ Both routes use a local sign-in bearer token and take the organization's public 
 Send `POST /api/v1/items` with a UUID in the `Idempotency-Key` header and a JSON body containing public UUIDs `category_id` and `base_unit_id` and at least one of `name_ar` or `name_en`. The category and active base unit must belong to the requested organization. Enter `sku` to set the item code manually, or leave it blank to generate it. The optional `tracking_mode` is `None` (default) or `Batch`. The request creates the item, base-unit conversion, category link, and audit event together. HTTP 201 returns the item `id` and `sku`. A UUID in `X-Correlation-ID` is optional. Retrying the same normalized request with the same key returns the original item ID and code. Reusing a key with different data or submitting a duplicate manual SKU returns HTTP 409.
 
 Send `GET /api/v1/barcodes/resolve` with a URL-encoded `code` of up to 64 printable ASCII characters. The lookup trims surrounding whitespace and preserves case and leading zeroes. The response includes the item and unit public IDs, item SKU and names, tracking mode, barcode, decimal string conversion factor, and sell and purchase flags. Missing or inactive barcodes, items, units and item-unit mappings return HTTP 404.
+
+Use `GET /api/v1/item-barcodes?organization=<uuid>&item=<uuid>` to list active barcode assignments and their unit codes and public IDs. Send `PUT` to the same route with `{"code":"000123","is_active":true,"unit_id":"<unit UUID>"}` to assign a barcode to a mapped active unit. Omit `unit_id` to assign a new barcode to the base unit. Set `is_active` to false to remove that item's assignment. Repeating a successful request leaves the same assignment with a single audit event. A code in use by another item or mapped unit in the organization returns HTTP 409. New assignments to inactive items or unavailable item units return HTTP 422.
+
+Use `GET /api/v1/item-units?organization=<uuid>&item=<uuid>` to list base and alternate mappings, including conversion factors as decimal strings and sell, purchase, and active flags. Send `PUT` with `unit_id`, a positive decimal string `factor_to_base` with at most six decimal places, and booleans `can_sell`, `can_purchase`, and `is_active`. The base unit has a fixed factor of one and rejects edits with HTTP 409. Deactivating an alternate mapping keeps its barcode assignments and excludes them from lookup until the mapping is reactivated.
+
+Use `POST /api/v1/item-import?organization=<uuid>` with `{"csv":"<UTF-8 CSV text>","commit":false}` to preview a file with 1–200 item rows. Required columns are `sku`, `category_code`, and `unit_code`, with at least one of `name_en` and `name_ar` populated on each row. The optional `barcode` maps to the base unit. Category and unit codes resolve inside the selected organization. The preview returns `rows`, `ready`, and `errors` with the source line, field, and error code.
+
+Send the same CSV with `commit:true` and a UUID `Idempotency-Key` to create the whole batch in one transaction. The import accepts explicit new SKUs. Existing SKUs and duplicate active barcodes are reported as conflicts, and any invalid row prevents the batch from saving. HTTP 201 returns the number imported. Each created item has an audit event linked to the import correlation ID.
 
 Use `GET /api/v1/items?organization=<uuid>` to list active and inactive catalog items. The optional `search` parameter matches a literal substring in the item code or either name. The response contains up to 50 `items` and a `next` cursor for the next page. Send that cursor as `after` with the same search. Each item includes its `version` for editing.
 
